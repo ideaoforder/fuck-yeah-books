@@ -145,3 +145,6 @@ table.selectable tr.head th { border-bottom: 1px solid var(--line); }
 .seg { display: inline-flex; margin-left: auto; border: 1px solid var(--line); border-radius: 99px; padding: 2px; }
 .seg a { padding: .2rem .7rem !important; }
 .statusline { margin: 0 0 1rem; display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
+.read-row { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.read-dates input[type=date] { padding: .15rem .35rem; font-size: .85rem; }
+.read-dates input[type=date]:not(:focus):placeholder-shown, .read-dates input[type=date][value=""] { color: var(--muted); }

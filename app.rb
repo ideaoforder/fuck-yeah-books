@@ -256,10 +256,19 @@ module Shelf
       redirect "/books/#{book.id}"
     end
 
+    # Edit a read's dates. Only fields present are changed; a blank value
+    # clears that date ("read it, don't remember when").
     patch "/reads/:id" do
       read = Read[params["id"]] or halt 404
-      read.update(finished_on: Date.parse(params["finished_on"]))
-      read.book.update(status: "read")
+      %w[started_on finished_on].each do |f|
+        next unless params.key?(f)
+        read[f.to_sym] = params[f].to_s.strip.empty? ? nil : Date.iso8601(params[f])
+      end
+      read.save_changes
+      read.book.update(status: "read") if read.finished_on && !read.book.rateable?
+      redirect "/books/#{read.book_id}"
+    rescue Date::Error
+      flash!("That's not a valid date.")
       redirect "/books/#{read.book_id}"
     end
 

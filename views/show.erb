@@ -59,8 +59,15 @@
     <h2>Reads</h2>
     <ul class="plain">
       <% b.reads.each do |r| %>
-        <li>
-          <%= r.started_on ? "#{fmt_date(r.started_on)} → " : "" %><%= r.finished_on ? fmt_date(r.finished_on) : (r.started_on ? "in progress" : "date unknown") %>
+        <li class="read-row">
+          <%# Dates save on change; clearing one leaves it unknown. %>
+          <form method="post" action="/reads/<%= r.id %>" class="inline read-dates">
+            <input type="hidden" name="_method" value="patch">
+            <input type="date" name="started_on" value="<%= r.started_on&.iso8601 %>" max="<%= today %>" title="Started" aria-label="Started" onchange="this.form.requestSubmit()">
+            →
+            <input type="date" name="finished_on" value="<%= r.finished_on&.iso8601 %>" max="<%= today %>" title="Finished" aria-label="Finished" onchange="this.form.requestSubmit()">
+            <% unless r.started_on || r.finished_on %><span class="muted">date unknown</span><% end %>
+          </form>
           <% if r.started_on && !r.finished_on %>
             <form method="post" action="/reads/<%= r.id %>" class="inline">
               <input type="hidden" name="_method" value="patch"><input type="hidden" name="finished_on" value="<%= today %>">

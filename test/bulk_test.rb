@@ -98,4 +98,53 @@ class BulkTest < ShelfTest
     patch "/books/#{b.id}/rating", rating: "3"
     assert_equal 422, last_response.status
   end
+
+  def test_set_date_read_fixes_the_accidental_today_read
+    old = Book.create(title: "Infinite Jest", status: "want")
+    post "/books/#{old.id}/finish"                       # the ✓ Read after scanning
+    never = Book.create(title: "Gravity's Rainbow", status: "want")
+    reread = Book.create(title: "Dune", status: "read")
+    reread.add_read(finished_on: Date.new(2006, 3, 1))
+    reread.add_read(started_on: Date.today - 10, finished_on: Date.today)
+
+    r = Bulk.apply([old.id, never.id, reread.id], "read_on", "2006-06-15")
+    assert_equal 3, r.changed
+    assert_equal [Date.new(2006, 6, 15)], old.refresh.reads.map(&:finished_on), "today's read re-dated, not duplicated"
+    assert_equal ["read", [Date.new(2006, 6, 15)]], [never.refresh.status, never.reads.map(&:finished_on)]
+    assert_equal [[nil, Date.new(2006, 3, 1)], [nil, Date.new(2006, 6, 15)]],
+                 reread.refresh.reads.map { [_1.started_on, _1.finished_on] }.sort_by { _1[1] },
+                 "only the latest read moves; a start date after the new finish is dropped"
+  end
+
+  def test_clear_read_dates_keeps_the_read_count
+    b = Book.create(title: "Old Favorite", status: "read", rating: 4.0)
+    b.add_read(finished_on: Date.new(2005, 1, 1))
+    b.add_read(started_on: Date.today - 3, finished_on: Date.today)
+    r = Bulk.apply([b.id], "clear_read_dates")
+    assert_equal 1, r.changed
+    assert_equal [[nil, nil], [nil, nil]], b.refresh.reads.map { [_1.started_on, _1.finished_on] }
+    assert_equal ["read", 4.0], [b.status, b.rating]
+    assert_equal 0, Bulk.apply([b.id], "clear_read_dates").changed, "nothing left to clear"
+  end
+
+  def test_bad_date
+    b = Book.create(title: "X")
+    assert_raises(ArgumentError) { Bulk.apply([b.id], "read_on", "sometime in 2006") }
+    assert_raises(ArgumentError) { Bulk.apply([b.id], "read_on", "") }
+  end
+
+  def test_edit_single_read_dates
+    b = Book.create(title: "X", status: "want")
+    read = b.add_read(started_on: Date.new(2026, 11, 20))
+    patch "/reads/#{read.id}", finished_on: "2026-11-25"
+    assert_equal [Date.new(2026, 11, 20), Date.new(2026, 11, 25), "read"],
+                 [read.refresh.started_on, read.finished_on, b.refresh.status]
+    patch "/reads/#{read.id}", started_on: "", finished_on: ""
+    assert_equal [nil, nil], [read.refresh.started_on, read.finished_on]
+    patch "/reads/#{read.id}", finished_on: "nope"
+    follow_redirect!
+    assert_includes last_response.body, "not a valid date"
+    get "/books/#{b.id}"
+    assert_includes last_response.body, %(name="finished_on" value="")
+  end
 end

@@ -38,6 +38,7 @@
       <% Shelf::Book::STATUSES.each do |k, v| %><option value="<%= k %>"><%= v %></option><% end %>
     </select>
     <input name="value" id="bulk-tag" data-for="add_tag remove_tag" list="all-tags" placeholder="tag" disabled hidden>
+    <input type="date" name="value" id="bulk-date" data-for="read_on" max="<%= today %>" disabled hidden>
     <datalist id="all-tags"><% @all_tags.each do |t| %><option value="<%= h t %>"><% end %></datalist>
     <button>Apply</button>
     <button type="button" class="ghost" id="bulk-clear">Clear</button>
