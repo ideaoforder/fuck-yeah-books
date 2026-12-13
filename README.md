@@ -95,6 +95,7 @@ lib/shelf/booklog.rb        Booklog JSON import/export
 lib/shelf/exporters/        Goodreads-format CSV
 db/migrations/              Sequel migrations
 public/schema/              Booklog JSON Schema + example
+public/favicon.svg          source icon; `python3 script/icons.py` regenerates the .ico/.png set
 ```
 
 ## Known limits

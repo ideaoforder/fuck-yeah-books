@@ -20,6 +20,7 @@ module Shelf
   class App < Sinatra::Base
     set :root, ROOT
     set :method_override, true
+    mime_type :webmanifest, "application/manifest+json"
     # Personal app, no auth: allow any Host header so it works over LAN/iPad
     # if you bind to 0.0.0.0. Default binding is localhost only.
     set :host_authorization, { permitted_hosts: [] }
