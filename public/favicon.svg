@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Shelf</title>
+  <!-- Three stacked books filling the square. Chunky shapes, no hairlines:
+       it has to read at 16px. Cream strips are the page edges. -->
+
+  <!-- bottom: rust -->
+  <rect x="1" y="21" width="30" height="10" rx="2" fill="#8a4b2a"/>
+  <rect x="25" y="22.75" width="4.25" height="6.5" rx=".75" fill="#f4ead8"/>
+  <rect x="4" y="21" width="2.5" height="10" fill="#6e3a1f"/>
+
+  <!-- middle: teal, nudged left -->
+  <rect x="2" y="12" width="26" height="9.5" rx="2" fill="#2f6f6a"/>
+  <rect x="22" y="13.75" width="4.25" height="6" rx=".75" fill="#f4ead8"/>
+  <rect x="5" y="12" width="2.5" height="9.5" fill="#245652"/>
+
+  <!-- top: mustard, a little askew -->
+  <g transform="rotate(-8 16 8)">
+    <rect x="4" y="3.5" width="24" height="9" rx="2" fill="#d9a441"/>
+    <rect x="22.25" y="5.25" width="4" height="5.5" rx=".75" fill="#f4ead8"/>
+    <rect x="7" y="3.5" width="2.5" height="9" fill="#b88528"/>
+  </g>
+</svg>

@@ -148,3 +148,4 @@ table.selectable tr.head th { border-bottom: 1px solid var(--line); }
 .read-row { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
 .read-dates input[type=date] { padding: .15rem .35rem; font-size: .85rem; }
 .read-dates input[type=date]:not(:focus):placeholder-shown, .read-dates input[type=date][value=""] { color: var(--muted); }
+.brand { display: inline-flex; align-items: center; gap: .4rem; }
