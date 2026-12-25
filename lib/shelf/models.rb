@@ -11,8 +11,8 @@ module Shelf
     FORMATS  = %w[hardcover paperback ebook audiobook other].freeze
     STATUSES = { "want" => "Want to read", "reading" => "Reading", "read" => "Read", "dnf" => "Did not finish",
                  "not_interested" => "Not interested" }.freeze
-    EDITABLE = %i[isbn13 title subtitle authors publisher published_year pages format cover_url
-                  status owned rating review reviewed_on tags notes].freeze
+    EDITABLE = %i[isbn13 title subtitle authors publisher published_year original_year pages format cover_url
+                  status owned rating review reviewed_on tags genres notes].freeze
 
     # Used when merging/importing: higher wins. "Not interested" ties with "want",
     # so re-importing an old to-read shelf never overrides your choice.
@@ -33,6 +33,8 @@ module Shelf
       self.isbn10 ||= ISBN.to10(isbn13)
       self.format = nil if format.to_s.empty?
       self.status = "want" if status.to_s.empty?
+      self.tags = Genres.normalize_list(tags) if tags
+      self.genres = Genres.normalize_list(genres) if genres
       super
     end
 
@@ -62,6 +64,9 @@ module Shelf
     def display_title = title.to_s.strip.empty? ? "ISBN #{isbn13}" : title
     def author_list   = authors.to_s.split(";").map(&:strip).reject(&:empty?)
     def tag_list      = tags.to_s.split(",").map(&:strip).reject(&:empty?)
+    def genre_list    = genres.to_s.split(",").map(&:strip).reject(&:empty?)
+    # Year for display and sorting: when the work first came out, else this edition's.
+    def year          = original_year || published_year
     def last_read_on  = reads.map(&:finished_on).compact.max
     def current_borrow = borrows.find { _1.returned_on.nil? }
     def community_rating = gr_avg_rating || ol_avg_rating
@@ -83,14 +88,24 @@ module Shelf
       if meta.empty? && !title.to_s.empty?
         meta = Lookup.search(title, author_list.first) || {}
       end
+      subjects = Array(meta.delete(:subjects)) # raw subjects/categories, not a column
       meta.each { |k, v| self[k] = v if self[k].nil? || self[k] == "" }
       self.cover_url = meta[:cover_url] if meta[:cover_url] && Lookup.low_res_cover?(cover_url)
+
+      # One fetch of the work gives its first publication year, its subjects
+      # (for genres) and a fallback cover when this edition has none.
+      work_id = openlibrary_work || meta[:openlibrary_work]
+      w = Lookup.work(work_id) || {}
+      self.original_year ||= w[:original_year]
+      if genres.to_s.empty?
+        found = Genres.from(subjects + Array(w[:subjects]))
+        self.genres = found.join(", ") if found.any?
+      end
       if cover_url.to_s.empty?
-        self.cover_url = Lookup.fallback_cover(isbn: isbn13, work: openlibrary_work || meta[:openlibrary_work])
+        self.cover_url = w[:cover_url] || (isbn13 && Lookup.google_books(isbn13)&.dig(:cover_url))
       end
 
-      work = openlibrary_work || meta[:openlibrary_work]
-      if work && (r = Lookup.ratings(work))
+      if work_id && (r = Lookup.ratings(work_id))
         set(r)
       elsif meta[:ol_avg_rating]
         set(meta.slice(:ol_avg_rating, :ol_rating_count))

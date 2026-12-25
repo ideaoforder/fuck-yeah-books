@@ -29,7 +29,7 @@ module Shelf
       end
 
       def open_library_search(isbn)
-        fields = "key,title,subtitle,author_name,publisher,first_publish_year,number_of_pages_median," \
+        fields = "key,title,subtitle,author_name,publisher,first_publish_year,number_of_pages_median,subject," \
                  "cover_i,ratings_average,ratings_count"
         doc = http.call("https://openlibrary.org/search.json?isbn=#{isbn}&limit=1&fields=#{fields}")&.dig("docs", 0)
         return nil unless doc && doc["title"]
@@ -38,7 +38,8 @@ module Shelf
           subtitle: doc["subtitle"],
           authors: Array(doc["author_name"]).join("; ").then { _1.empty? ? nil : _1 },
           publisher: Array(doc["publisher"]).first,
-          published_year: doc["first_publish_year"],
+          original_year: doc["first_publish_year"],
+          subjects: Array(doc["subject"]),
           pages: doc["number_of_pages_median"],
           cover_url: doc["cover_i"] && "https://covers.openlibrary.org/b/id/#{doc['cover_i']}-M.jpg",
           openlibrary_work: doc["key"].to_s.split("/").last,
@@ -58,6 +59,7 @@ module Shelf
           authors: Array(rec["authors"]).map { _1["name"] }.join("; ").then { _1.empty? ? nil : _1 },
           publisher: Array(rec["publishers"]).first&.dig("name"),
           published_year: rec["publish_date"].to_s[/\d{4}/]&.to_i,
+          subjects: Array(rec["subjects"]).map { _1.is_a?(Hash) ? _1["name"] : _1 },
           pages: rec["number_of_pages"],
           cover_url: rec.dig("cover", "medium"),
           openlibrary_id: rec["key"].to_s.split("/").last,
@@ -87,6 +89,7 @@ module Shelf
           authors: Array(info["authors"]).join("; ").then { _1.empty? ? nil : _1 },
           publisher: info["publisher"],
           published_year: info["publishedDate"].to_s[/\d{4}/]&.to_i,
+          subjects: Array(detail&.dig("volumeInfo", "categories") || info["categories"]),
           pages: info["pageCount"],
           cover_url: cover && clean_google_cover(cover)
         }.reject { |_, v| v.nil? || v == "" }
@@ -148,14 +151,29 @@ module Shelf
       # finds the Open Library work, which carries community ratings.
       def search(title, author)
         q = URI.encode_www_form(title: title, author: author.to_s, limit: 1,
-                                fields: "key,ratings_average,ratings_count,cover_i")
+                                fields: "key,ratings_average,ratings_count,cover_i,first_publish_year,subject")
         doc = http.call("https://openlibrary.org/search.json?#{q}")&.dig("docs", 0) or return nil
         {
           openlibrary_work: doc["key"].to_s.split("/").last,
           ol_avg_rating: doc["ratings_average"]&.round(2),
           ol_rating_count: doc["ratings_count"],
-          cover_url: doc["cover_i"] && "https://covers.openlibrary.org/b/id/#{doc['cover_i']}-M.jpg"
+          cover_url: doc["cover_i"] && "https://covers.openlibrary.org/b/id/#{doc['cover_i']}-M.jpg",
+          original_year: doc["first_publish_year"],
+          subjects: Array(doc["subject"])
         }.compact
+      end
+
+      # The work (the book across all editions): its subjects, first
+      # publication year and a cover. => { subjects:, original_year:, cover_url: } or nil
+      def work(work_id)
+        return nil if work_id.to_s.empty?
+        w = http.call("https://openlibrary.org/works/#{work_id}.json") or return nil
+        cover = Array(w["covers"]).find { _1.to_i.positive? }
+        {
+          subjects: Array(w["subjects"]),
+          original_year: w["first_publish_date"].to_s[/\d{4}/]&.to_i,
+          cover_url: cover && "https://covers.openlibrary.org/b/id/#{cover}-M.jpg"
+        }
       end
 
       # When the edition has no cover: the work's cover (any edition of the
@@ -164,11 +182,7 @@ module Shelf
         work_cover(work) || (isbn && google_books(isbn)&.dig(:cover_url))
       end
 
-      def work_cover(work_id)
-        return nil unless work_id
-        id = Array(http.call("https://openlibrary.org/works/#{work_id}.json")&.dig("covers")).find { _1.to_i.positive? }
-        id && "https://covers.openlibrary.org/b/id/#{id}-M.jpg"
-      end
+      def work_cover(work_id) = work(work_id)&.dig(:cover_url)
 
       def ratings(work_id)
         s = http.call("https://openlibrary.org/works/#{work_id}/ratings.json")&.dig("summary") or return nil

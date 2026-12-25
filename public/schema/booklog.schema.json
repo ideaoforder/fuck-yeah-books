@@ -108,7 +108,13 @@
         },
         "numberOfPages": { "type": "integer" },
         "publisher": { "oneOf": [{ "type": "string" }, { "type": "object", "properties": { "name": { "type": "string" } } }] },
-        "datePublished": { "type": "string" },
+        "datePublished": { "type": "string", "description": "This edition's publication date or year" },
+        "exampleOfWork": {
+          "type": "object",
+          "description": "The work this edition belongs to (schema.org). datePublished here is the original publication date or year.",
+          "properties": { "@type": { "const": "Book" }, "datePublished": { "type": "string" } }
+        },
+        "genre": { "type": "array", "items": { "type": "string" } },
         "image": { "type": "string", "format": "uri" },
         "sameAs": { "type": "array", "items": { "type": "string", "format": "uri" }, "description": "Canonical pages: Open Library edition/work, Goodreads, etc." },
         "identifier": {

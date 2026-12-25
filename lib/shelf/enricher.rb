@@ -49,7 +49,11 @@ module Shelf
       def add_from_search(pick, status: nil)
         pick = pick.transform_keys(&:to_sym)
         attrs = pick.slice(*SEARCH_ATTRS).reject { |_, v| v.nil? || v.to_s.empty? }
-        attrs[:published_year] = pick[:year].to_i if pick[:year].to_s.match?(/\A\d{3,4}\z/)
+        # Open Library results are works, so their year is the first publication;
+        # Google results are editions.
+        if pick[:year].to_s.match?(/\A\d{3,4}\z/)
+          attrs[pick[:source].to_s == "google" ? :published_year : :original_year] = pick[:year].to_i
+        end
         attrs[:isbn13] = ISBN.normalize(attrs[:isbn13]) if attrs[:isbn13]
 
         if attrs[:isbn13] && (book = Book.first(isbn13: attrs[:isbn13]))

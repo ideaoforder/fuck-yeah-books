@@ -36,7 +36,7 @@ module Shelf
           b.goodreads_id, b.title, first, last_first(first), rest.join(", "),
           %(="#{b.isbn10}"), %(="#{b.isbn13}"),
           b.rating ? b.rating.round(half: :up) : 0,
-          b.gr_avg_rating, b.publisher, BINDING[b.format], b.pages, b.published_year, nil,
+          b.gr_avg_rating, b.publisher, BINDING[b.format], b.pages, b.published_year, b.original_year,
           b.last_read_on&.strftime("%Y/%m/%d"), b.added_on&.strftime("%Y/%m/%d"),
           shelves.join(", "), shelves.map { "#{_1} (#)" }.join(", "), shelf,
           b.review.to_s.gsub("\n", "<br/>"), nil, b.notes,

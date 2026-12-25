@@ -60,8 +60,9 @@ class AddSearchTest < ShelfTest
     assert_equal "created", data["status"]
     b = Book.first
     assert_equal "/books/#{b.id}", data["url"]
-    assert_equal ["Underworld", "Don DeLillo", nil, "OL1921185W", 1997, "read", true, 3.9],
-                 b.values.values_at(:title, :authors, :isbn13, :openlibrary_work, :published_year, :status, :owned, :ol_avg_rating)
+    assert_equal ["Underworld", "Don DeLillo", nil, "OL1921185W", 1997, nil, "read", true, 3.9],
+                 b.values.values_at(:title, :authors, :isbn13, :openlibrary_work, :original_year, :published_year,
+                                    :status, :owned, :ol_avg_rating)
     assert b.scanned_at, "picked copy counts as the one you own"
   end
 

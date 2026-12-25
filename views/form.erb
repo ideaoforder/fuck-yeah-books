@@ -18,9 +18,12 @@
     </select>
   </label>
   <label>Publisher <input name="book[publisher]" value="<%= h @book.publisher %>"></label>
-  <label>Year <input name="book[published_year]" value="<%= h @book.published_year %>" inputmode="numeric"></label>
+  <label>First published <input name="book[original_year]" value="<%= h @book.original_year %>" inputmode="numeric" placeholder="year"></label>
+  <label>This edition <input name="book[published_year]" value="<%= h @book.published_year %>" inputmode="numeric" placeholder="year"></label>
   <label>Pages <input name="book[pages]" value="<%= h @book.pages %>" inputmode="numeric"></label>
   <label>Cover URL <input name="book[cover_url]" value="<%= h @book.cover_url %>"></label>
+  <label>Genres <input name="book[genres]" value="<%= h @book.genres %>" placeholder="comma, separated" list="genre-options"></label>
+  <datalist id="genre-options"><% Shelf::Genres::LIST.each do |g| %><option value="<%= g %>"><% end %></datalist>
   <label>Tags <input name="book[tags]" value="<%= h @book.tags %>" placeholder="comma, separated"></label>
   <label class="check"><input type="checkbox" name="book[owned]" value="1" <%= 'checked' if @book.owned %>> I own this</label>
 </div>

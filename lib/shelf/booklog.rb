@@ -54,6 +54,9 @@ module Shelf
         "numberOfPages" => b.pages,
         "publisher" => b.publisher,
         "datePublished" => b.published_year&.to_s,
+        # schema.org models the work an edition belongs to as exampleOfWork.
+        "exampleOfWork" => b.original_year && { "@type" => "Book", "datePublished" => b.original_year.to_s },
+        "genre" => b.genre_list.empty? ? nil : b.genre_list,
         "image" => b.cover_url,
         "sameAs" => same_as(b),
         "identifier" => b.storygraph_id && [{ "@type" => "PropertyValue", "propertyID" => "storygraph", "value" => b.storygraph_id }],
@@ -142,6 +145,8 @@ module Shelf
             pages: b["numberOfPages"],
             publisher: b["publisher"].is_a?(Hash) ? b["publisher"]["name"] : b["publisher"],
             published_year: b["datePublished"].to_s[/\d{4}/]&.to_i,
+            original_year: b.dig("exampleOfWork", "datePublished").to_s[/\d{4}/]&.to_i,
+            genres: Array(b["genre"]).join(", "),
             cover_url: b["image"].is_a?(Hash) ? b["image"]["url"] : b["image"],
             openlibrary_id: same.join(" ")[%r{openlibrary\.org/books/(\w+)}, 1],
             openlibrary_work: same.join(" ")[%r{openlibrary\.org/works/(\w+)}, 1],

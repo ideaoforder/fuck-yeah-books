@@ -29,6 +29,7 @@ module Shelf
               isbn13: ISBN.normalize(col(row, "ISBN13")) || ISBN.normalize(col(row, "ISBN")),
               publisher: col(row, "Publisher"),
               published_year: col(row, "Year Published")&.to_i,
+              original_year: col(row, "Original Publication Year")&.to_i&.then { _1.positive? ? _1 : nil },
               pages: col(row, "Number of Pages")&.to_i,
               format: format_from(col(row, "Binding")),
               status: status,

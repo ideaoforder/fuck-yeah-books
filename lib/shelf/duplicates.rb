@@ -27,7 +27,8 @@ module Shelf
 
     MERGE_FILL = %i[isbn13 isbn10 title subtitle authors publisher published_year pages format cover_url
                     rating reviewed_on openlibrary_id openlibrary_work goodreads_id storygraph_id
-                    gr_avg_rating ol_avg_rating ol_rating_count looked_up_at scanned_at].freeze
+                    gr_avg_rating ol_avg_rating ol_rating_count looked_up_at scanned_at
+                    original_year genres].freeze
 
     module_function
 

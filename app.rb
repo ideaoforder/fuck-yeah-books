@@ -6,6 +6,7 @@ require_relative "lib/shelf/env"
 require_relative "lib/shelf/db"
 require_relative "lib/shelf/isbn"
 require_relative "lib/shelf/lookup"
+require_relative "lib/shelf/genres"
 require_relative "lib/shelf/models"
 require_relative "lib/shelf/duplicates"
 require_relative "lib/shelf/bulk"
@@ -47,6 +48,19 @@ module Shelf
       def session_flash = request.cookies["flash"].tap { response.delete_cookie("flash") if _1 }
       def flash!(msg) = response.set_cookie("flash", value: msg, path: "/", httponly: true)
 
+      # SQL: does the comma-separated column contain this exact value (any case)?
+      def list_contains(col, value)
+        esc = value.downcase.gsub(/[\\%_]/) { "\\#{_1}" }
+        Sequel.lit("(',' || lower(replace(coalesce(#{col}, ''), ', ', ',')) || ',') LIKE ? ESCAPE '\\'", "%,#{esc},%")
+      end
+
+      def list_values(col)
+        Book.exclude(col => nil).select_map(col).flat_map { _1.split(",").map(&:strip) }.reject(&:empty?)
+            .uniq(&:downcase).sort_by(&:downcase)
+      end
+
+      def year_expr = Sequel.function(:coalesce, :original_year, :published_year)
+
       def book_status_json(book)
         { id: book.id, rating: book.rating, status: book.status, status_label: Book::STATUSES[book.status] }.to_json
       end
@@ -83,7 +97,7 @@ module Shelf
 
       # Index URL keeping the current filters, with some overridden.
       def index_url(**changes)
-        q = params.slice("q", "sort", "status", "owned").merge(changes.transform_keys(&:to_s)).reject { |_, v| v.nil? || v == "" }
+        q = params.slice("q", "sort", "status", "owned", "genre", "tag").merge(changes.transform_keys(&:to_s)).reject { |_, v| v.nil? || v == "" }
         q.delete("status") if q["status"] == "owned"
         q.empty? ? "/" : "/?#{Rack::Utils.build_query(q)}"
       end
@@ -104,12 +118,16 @@ module Shelf
       if (q = params["q"].to_s.strip) != ""
         like = "%#{q}%"
         base = base.where(Sequel.ilike(:title, like) | Sequel.ilike(:authors, like) | Sequel.ilike(:tags, like) |
-                          { isbn13: ISBN.normalize(q) || q })
+                          Sequel.ilike(:genres, like) | { isbn13: ISBN.normalize(q) || q })
       end
       @owned = params["owned"]
       @owned = "1" if params["status"] == "owned" # old links
       @owned = nil unless %w[1 0].include?(@owned)
       base = base.where(owned: @owned == "1") if @owned
+      @genre = params["genre"].to_s.strip.then { _1.empty? ? nil : _1 }
+      @tag = params["tag"].to_s.strip.then { _1.empty? ? nil : _1 }
+      base = base.where(list_contains(:genres, @genre)) if @genre
+      base = base.where(list_contains(:tags, @tag)) if @tag
 
       @status = params["status"]
       @status = nil unless Book::STATUSES.key?(@status)
@@ -123,12 +141,15 @@ module Shelf
            when "author" then ds.order(Sequel.function(:lower, :authors), :title)
            when "rating" then ds.order(Sequel.desc(:rating, nulls: :last), :title)
            when "read"   then ds.order(Sequel.desc(:last_read, nulls: :last))
+           when "published" then ds.order(Sequel.asc(year_expr, nulls: :last), :title)
+           when "published_desc" then ds.order(Sequel.desc(year_expr, nulls: :last), :title)
            else ds.order(Sequel.desc(:created_at), Sequel.desc(:id))
            end
       @books = ds.eager(:borrows).all
       @counts = base.unordered.group_and_count(:status).to_h { [_1[:status], _1[:count]] }
       @counts["all"] = @counts.values.sum
-      @all_tags = Book.exclude(tags: nil).select_map(:tags).flat_map { _1.split(",").map(&:strip) }.reject(&:empty?).uniq.sort
+      @all_tags = list_values(:tags)
+      @all_genres = list_values(:genres)
       erb :index
     end
 

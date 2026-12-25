@@ -4,12 +4,14 @@
 #   bin/enrich --all      # every book (refreshes community ratings)
 #   bin/enrich --missing  # retry books that are still just an ISBN
 #   bin/enrich --covers   # retry books with no cover
+#   bin/enrich --genres   # fill genres and first-published year where missing
 require_relative "../app"
 
 scope =
   if ARGV.include?("--all") then Shelf::Book.dataset
   elsif ARGV.include?("--missing") then Shelf::Enricher.placeholders
   elsif ARGV.include?("--covers") then Shelf::Book.where(cover_url: nil)
+  elsif ARGV.include?("--genres") then Shelf::Book.where(Sequel.|({ genres: nil }, { original_year: nil }))
   else Shelf::Book.where(looked_up_at: nil)
   end
 ids = scope.select_map(:id)

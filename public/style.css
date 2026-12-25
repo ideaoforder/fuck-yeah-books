@@ -149,3 +149,6 @@ table.selectable tr.head th { border-bottom: 1px solid var(--line); }
 .read-dates input[type=date] { padding: .15rem .35rem; font-size: .85rem; }
 .read-dates input[type=date]:not(:focus):placeholder-shown, .read-dates input[type=date][value=""] { color: var(--muted); }
 .brand { display: inline-flex; align-items: center; gap: .4rem; }
+.pill.genre { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.pill.tag { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+select.active { border-color: var(--accent); color: var(--accent); }

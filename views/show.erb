@@ -19,10 +19,11 @@
     <div class="statusline">
       <%= status_pill(b) %> <%= finish_button(b) %> <%= unread_button(b) %>
       <% if b.owned %><span class="pill">owned</span><% end %>
-      <% b.tag_list.each do |t| %><a class="pill tag" href="/?q=<%= h t %>"><%= h t %></a><% end %>
+      <% b.genre_list.each do |g| %><a class="pill genre" href="<%= h index_url(genre: g, status: nil, owned: nil, tag: nil, q: nil) %>"><%= h g %></a><% end %>
+      <% b.tag_list.each do |t| %><a class="pill tag" href="<%= h index_url(tag: t, status: nil, owned: nil, genre: nil, q: nil) %>">#<%= h t %></a><% end %>
     </div>
     <dl class="meta">
-      <% [["Format", b.format], ["ISBN", b.isbn13], ["Publisher", b.publisher], ["Published", b.published_year],
+      <% [["Format", b.format], ["ISBN", b.isbn13], ["Publisher", b.publisher], ["First published", b.original_year], ["This edition", b.published_year],
           ["Pages", b.pages], ["Added", b.added_on && fmt_date(b.added_on)]].each do |k, v| next unless v %>
         <dt><%= k %></dt><dd><%= h v %></dd>
       <% end %>
