@@ -100,8 +100,11 @@ Passwords are hashed with scrypt (Ruby's OpenSSL, no native gem). `--password-st
 Sessions are signed with `SESSION_SECRET`. In development one is generated into `.env` on first boot; in production (`APP_ENV=production`) it's required: `openssl rand -hex 64`.
 
 
+## Deploying
 
-Everything requires a login except `/login`, shared reading lists under `/l/`, and static assets. Set `APP_ENV=production` and `SESSION_SECRET`; cookies are then `Secure`, so serve it over HTTPS.
+Kamal 2 to the VPS that runs [arcade](https://github.com/ideaoforder/arcade). Work in progress: see [docs/HANDOFF-deploy.md](docs/HANDOFF-deploy.md) for the plan, the open front-door decision and the runbook.
+
+Without a login, only `/login`, shared lists under `/l/`, the `/up` health check and static assets are reachable. In production (`APP_ENV=production`), `SESSION_SECRET` is required and cookies are `Secure`, so serve it over HTTPS.
 
 ## Layout
 

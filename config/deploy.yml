@@ -1,0 +1,55 @@
+# Kamal 2 deploy for Shelf (fuck-yeah-books). Full runbook: README "Deploying".
+#
+# Layout on the server (shared with arcade):
+#   internet → arcade's Caddy (80/443, TLS) → kamal-proxy:80 (no host ports)
+#            → books container :3000
+# Caddy reaches kamal-proxy over the `kamal` Docker network; see
+# arcade's caddy/sites/ and docker-compose.public.yml.
+
+service: books
+image: ideaoforder/fuck-yeah-books
+
+servers:
+  web:
+    - SERVER_IP            # TODO: the VPS arcade runs on (same server)
+
+# ssh:
+#   user: deploy           # default is root
+
+proxy:
+  host: books.example.com  # TODO: must match the Caddy site in arcade's caddy/sites/books.caddy
+  app_port: 3000
+  ssl: false               # Caddy terminates TLS; X-Forwarded-Proto passes through
+  healthcheck:
+    path: /up
+  run:
+    publish: false         # kamal-proxy binds no host ports; Caddy owns 80/443
+
+registry:
+  server: ghcr.io
+  username: ideaoforder
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: amd64
+
+# SQLite + daily snapshots (data/backups/) live in this named volume.
+volumes:
+  - books_data:/data
+
+env:
+  clear:
+    APP_ENV: production
+    SHELF_DAILY_BACKUP: "1"
+  secret:
+    - SESSION_SECRET
+    - GOOGLE_BOOKS_API_KEY
+
+aliases:
+  user: app exec --interactive --reuse "bin/user"
+  console: app exec --interactive --reuse "bin/console"
+  backup: app exec --reuse "bin/backup"
+  enrich: app exec --reuse "bin/enrich"
+  shell: app exec --interactive --reuse "bash"
+  logs: app logs -f

@@ -1,0 +1,15 @@
+# Never ship secrets or your local library into the image.
+.env
+.env.*
+db/*.sqlite3*
+db/backups/
+.kamal/
+.git/
+.github/
+vendor/bundle/
+.bundle/
+test/
+tmp/
+log/
+*.log
+.DS_Store

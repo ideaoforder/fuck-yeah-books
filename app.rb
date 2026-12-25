@@ -18,6 +18,7 @@ require_relative "lib/shelf/importers/storygraph"
 require_relative "lib/shelf/booklog"
 require_relative "lib/shelf/exporters/goodreads_csv"
 require_relative "lib/shelf/enricher"
+require_relative "lib/shelf/backup"
 
 module Shelf
   # Signs session cookies. Set SESSION_SECRET in production; in development
@@ -63,10 +64,11 @@ module Shelf
     set :sessions, key: "shelf.session", same_site: :lax, httponly: true,
                    expire_after: 60 * 60 * 24 * 365, secure: ENV["APP_ENV"] == "production"
     set :session_secret, SESSION_SECRET
+    set :logging, true # request log to stderr (kamal app logs)
 
     # What a stranger may see. Static files (CSS, icons) are served before
     # filters run, so they're public too. Everything else needs a login.
-    PUBLIC_PATHS = %r{\A/(login|l/[A-Za-z0-9_-]+(\.json)?)\z}
+    PUBLIC_PATHS = %r{\A/(up|login|l/[A-Za-z0-9_-]+(\.json)?)\z}
 
     before do
       @_prev_user = Current.user
@@ -168,6 +170,12 @@ module Shelf
         attrs["owned"] = attrs.key?("owned") if params["book"]
         attrs
       end
+    end
+
+    # Health check for Kamal's proxy: app booted and the database answers.
+    get "/up" do
+      DB.fetch("SELECT 1").single_value
+      "ok"
     end
 
     # --- login ---------------------------------------------------------

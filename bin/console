@@ -1,0 +1,7 @@
+#!/usr/bin/env ruby
+# IRB with the app loaded. Set a reader for personal fields:
+#   Current.user = User.first(email: "you@example.com")
+require_relative "../app"
+require "irb"
+include Shelf
+IRB.start

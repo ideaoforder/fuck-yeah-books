@@ -1,0 +1,6 @@
+#!/usr/bin/env ruby
+# Snapshot the database now: <db dir>/backups/shelf-<timestamp>.sqlite3
+# (the newest 14 are kept). On the server: kamal backup
+require_relative "../app"
+path = Shelf::Backup.run! or abort "Nothing to back up (in-memory database)."
+puts "#{path} (#{(File.size(path) / 1024.0).round} KB)"
