@@ -16,7 +16,7 @@
         <% if b.subtitle %><p class="sub"><%= h b.subtitle %></p><% end %>
         <p class="by"><%= h b.author_list.join(", ") %><%= " · #{b.year}" if b.year %></p>
         <% if b.genre_list.any? %><p><% b.genre_list.each do |g| %><span class="pill genre"><%= h g %></span> <% end %></p><% end %>
-        <% if l.show_ratings && b.rating %><p class="prating"><%= stars(b.rating) %></p><% end %>
+        <% if l.show_ratings && (r = l.rating_for(b)) %><p class="prating"><%= stars(r) %></p><% end %>
         <% if it.note %><blockquote class="note"><%= simple_format(it.note) %></blockquote><% end %>
         <p class="muted small-links">
           <% if b.openlibrary_work %><a href="https://openlibrary.org/works/<%= h b.openlibrary_work %>" rel="noopener">Open Library</a><% end %>

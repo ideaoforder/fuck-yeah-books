@@ -61,7 +61,7 @@ class AddSearchTest < ShelfTest
     b = Book.first
     assert_equal "/books/#{b.id}", data["url"]
     assert_equal ["Underworld", "Don DeLillo", nil, "OL1921185W", 1997, nil, "read", true, 3.9],
-                 b.values.values_at(:title, :authors, :isbn13, :openlibrary_work, :original_year, :published_year,
+                 attrs(b, :title, :authors, :isbn13, :openlibrary_work, :original_year, :published_year,
                                     :status, :owned, :ol_avg_rating)
     assert b.scanned_at, "picked copy counts as the one you own"
   end
@@ -73,7 +73,7 @@ class AddSearchTest < ShelfTest
     assert_equal "merged", res[:status]
     assert_equal 1, Book.count
     refute_equal old.id, res[:book].id
-    assert_equal [4.0, "11755", "OL1921185W"], res[:book].refresh.values.values_at(:rating, :goodreads_id, :openlibrary_work)
+    assert_equal [4.0, "11755", "OL1921185W"], attrs(res[:book].refresh, :rating, :goodreads_id, :openlibrary_work)
   end
 
   def test_pick_with_existing_isbn

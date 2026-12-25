@@ -1,5 +1,6 @@
 ENV["SHELF_DB"] = ":memory:"
 ENV["APP_ENV"] = "test"
+ENV["SHELF_SCRYPT_LOG_N"] = "10" # fast hashing in tests only
 require "minitest/autorun"
 require "rack/test"
 require_relative "../app"
@@ -24,8 +25,32 @@ FAKE_OL = {
 Shelf::Lookup.http = ->(url) { FAKE_OL[url] }
 
 class ShelfTest < Minitest::Test
+  PASSWORD = "correct horse battery"
+
   def setup
-    %i[reading_list_items reading_lists borrows reads books].each { Shelf::DB[_1].delete }
+    %i[reading_list_items reading_lists borrows reads user_books books users].each { Shelf::DB[_1].delete }
+    Shelf::LoginThrottle.reset!
+    @me = make_user("Mark", "mark@example.com")
+    Shelf::Current.user = @me
+    log_in(@me) if respond_to?(:post) # Rack::Test classes
+  end
+
+  def teardown
+    Shelf::Current.user = nil
+  end
+
+  def make_user(name, email)
+    u = Shelf::User.new(name: name, email: email)
+    u.password = PASSWORD
+    u.save
+  end
+
+  # Read attributes through the model (personal ones live in user_books).
+  def attrs(book, *keys) = keys.map { book.public_send(_1) }
+
+  def log_in(user)
+    post "/login", email: user.email, password: PASSWORD
+    raise "login failed: #{last_response.status}" unless last_response.redirect?
   end
 
   def fixture(name) = File.read(File.join(FIXTURES, name))

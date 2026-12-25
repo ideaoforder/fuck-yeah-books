@@ -1,5 +1,23 @@
 <% l = @list %>
 <p class="muted"><a href="/lists">← Reading lists</a></p>
+<% unless l.owned_by?(Shelf::Current.user) %>
+  <h1><%= h l.name %></h1>
+  <p class="muted"><%= h l.user&.first_name %>'s list<%= " · shared" if l.shared? %></p>
+  <% unless l.description.to_s.strip.empty? %><p><%= simple_format(l.description) %></p><% end %>
+  <ol class="list-items">
+    <% l.items.each_with_index do |it, i| b = it.book %>
+      <li>
+        <span class="pos"><%= i + 1 %></span>
+        <a href="/books/<%= b.id %>"><%= cover(b, "M", "thumb") %></a>
+        <div class="info">
+          <a class="title" href="/books/<%= b.id %>"><%= h b.display_title %></a>
+          <div class="muted"><%= h b.author_list.join(", ") %><%= " · #{b.year}" if b.year %></div>
+          <% if it.note %><p class="note-ro"><%= h it.note %></p><% end %>
+        </div>
+      </li>
+    <% end %>
+  </ol>
+<% else %>
 
 <form class="card" method="post" action="/lists/<%= l.id %>">
   <input type="hidden" name="_method" value="patch">
@@ -81,3 +99,4 @@
 </form>
 
 <script src="/lists.js"></script>
+<% end %>

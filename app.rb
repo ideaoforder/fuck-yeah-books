@@ -8,6 +8,7 @@ require_relative "lib/shelf/isbn"
 require_relative "lib/shelf/lookup"
 require_relative "lib/shelf/genres"
 require_relative "lib/shelf/models"
+require_relative "lib/shelf/users"
 require_relative "lib/shelf/duplicates"
 require_relative "lib/shelf/reading_lists"
 require_relative "lib/shelf/bulk"
@@ -19,13 +20,65 @@ require_relative "lib/shelf/exporters/goodreads_csv"
 require_relative "lib/shelf/enricher"
 
 module Shelf
+  # Signs session cookies. Set SESSION_SECRET in production; in development
+  # one is generated and saved to .env so logins survive restarts.
+  SESSION_SECRET = ENV["SESSION_SECRET"].to_s.then do |secret|
+    next secret if secret.bytesize >= 64
+    abort "SESSION_SECRET (64+ chars) is required in production: openssl rand -hex 64" if ENV["APP_ENV"] == "production"
+    SecureRandom.hex(64).tap do |fresh|
+      unless ENV["APP_ENV"] == "test"
+        File.open(File.join(ROOT, ".env"), "a") { _1.puts "SESSION_SECRET=#{fresh}" }
+        warn "[shelf] generated SESSION_SECRET and saved it to .env"
+      end
+    end
+  end
+
+  # Slows password guessing: after MAX failures for an email or IP within
+  # WINDOW, further attempts are refused until the window passes. In-memory,
+  # which is fine for a single-process app.
+  module LoginThrottle
+    MAX = 8
+    WINDOW = 15 * 60
+    @fails = Hash.new { |h, k| h[k] = [] }
+    @lock = Mutex.new
+
+    def self.blocked?(*keys) = @lock.synchronize { keys.any? { recent(_1).size >= MAX } }
+    def self.fail!(*keys) = @lock.synchronize { keys.each { @fails[_1] << Time.now } }
+    def self.clear!(*keys) = @lock.synchronize { keys.each { @fails.delete(_1) } }
+    def self.reset! = @lock.synchronize { @fails.clear }
+
+    def self.recent(key)
+      @fails[key].reject! { _1 < Time.now - WINDOW }
+      @fails[key]
+    end
+  end
+
   class App < Sinatra::Base
     set :root, ROOT
     set :method_override, true
     mime_type :webmanifest, "application/manifest+json"
-    # Personal app, no auth: allow any Host header so it works over LAN/iPad
-    # if you bind to 0.0.0.0. Default binding is localhost only.
+    # Any Host header: works on the LAN (iPad) and behind a reverse proxy.
     set :host_authorization, { permitted_hosts: [] }
+
+    set :sessions, key: "shelf.session", same_site: :lax, httponly: true,
+                   expire_after: 60 * 60 * 24 * 365, secure: ENV["APP_ENV"] == "production"
+    set :session_secret, SESSION_SECRET
+
+    # What a stranger may see. Static files (CSS, icons) are served before
+    # filters run, so they're public too. Everything else needs a login.
+    PUBLIC_PATHS = %r{\A/(login|l/[A-Za-z0-9_-]+(\.json)?)\z}
+
+    before do
+      @_prev_user = Current.user
+      Current.user = (uid = session[:uid]) && User[uid]
+      next if Current.user || request.path_info.match?(PUBLIC_PATHS)
+      if request.path_info.start_with?("/api/") || (request.accept?("application/json") && !request.accept?("text/html"))
+        halt 401, { "Content-Type" => "application/json" }, { error: "Log in first" }.to_json
+      end
+      redirect "/login?next=#{Rack::Utils.escape(request.fullpath)}"
+    end
+
+    after { Current.user = @_prev_user }
 
     helpers do
       def h(s) = Rack::Utils.escape_html(s.to_s)
@@ -62,6 +115,13 @@ module Shelf
 
       def year_expr = Sequel.function(:coalesce, :original_year, :published_year)
 
+      # A list the current user may change (only its owner).
+      def own_list!(id = params["id"])
+        list = ReadingList[id.to_i] or halt 404
+        halt 403, "Only #{list.user&.first_name || 'its owner'} can change this list." unless list.owned_by?(Current.user)
+        list
+      end
+
       def book_status_json(book)
         { id: book.id, rating: book.rating, status: book.status, status_label: Book::STATUSES[book.status] }.to_json
       end
@@ -78,7 +138,7 @@ module Shelf
       end
 
       def status_pill(book)
-        %(<span class="pill #{book.status}" data-status-for="#{book.id}">#{Book::STATUSES[book.status]}</span>)
+        %(<span class="pill #{book.status || 'none'}" data-status-for="#{book.id}">#{Book::STATUSES.fetch(book.status, 'No status')}</span>)
       end
 
       def unread_button(book)
@@ -110,12 +170,47 @@ module Shelf
       end
     end
 
+    # --- login ---------------------------------------------------------
+
+    get "/login" do
+      redirect "/" if Current.user
+      @no_accounts = User.exclude(password_digest: nil).empty?
+      erb :login
+    end
+
+    post "/login" do
+      email = params["email"].to_s.strip.downcase
+      keys = ["ip:#{request.ip}", "email:#{email}"]
+      if LoginThrottle.blocked?(*keys)
+        @error = "Too many attempts. Try again in a few minutes."
+        halt 429, erb(:login)
+      end
+      user = User.authenticate(email, params["password"])
+      unless user
+        LoginThrottle.fail!(*keys)
+        @error = "That email and password don't match."
+        @email = email
+        halt 401, erb(:login)
+      end
+      LoginThrottle.clear!(*keys)
+      session.clear # new session id on login
+      session[:uid] = user.id
+      nxt = params["next"].to_s
+      redirect nxt.start_with?("/") && !nxt.start_with?("//") ? nxt : "/"
+    end
+
+    post "/logout" do
+      session.clear
+      redirect "/login"
+    end
+
     # --- library -------------------------------------------------------
 
     get "/" do
       # Filters compose: search + owned narrow the set the tab counts are
       # computed over; the status tab then picks within it.
-      base = Book.dataset
+      me = Current.user
+      base = Book.with_entries(me)
       if (q = params["q"].to_s.strip) != ""
         like = "%#{q}%"
         base = base.where(Sequel.ilike(:title, like) | Sequel.ilike(:authors, like) | Sequel.ilike(:tags, like) |
@@ -131,27 +226,32 @@ module Shelf
       base = base.where(list_contains(:tags, @tag)) if @tag
 
       @status = params["status"]
-      @status = nil unless Book::STATUSES.key?(@status)
-      ds = @status ? base.where(status: @status) : base
+      @status = nil unless Book::STATUSES.key?(@status) || @status == "none"
+      ds = case @status
+           when nil then base
+           when "none" then base.where(Sequel[:ub][:status] => nil)
+           else base.where(Sequel[:ub][:status] => @status)
+           end
 
-      last_read = DB[:reads].where(book_id: Sequel[:books][:id]).select { max(finished_on) }
+      last_read = DB[:reads].where(book_id: Sequel[:books][:id], user_id: me.id).select { max(finished_on) }
       ds = ds.select_append(last_read.as(:last_read))
       @sort = params["sort"] || "added"
       ds = case @sort
            when "title"  then ds.order(Sequel.function(:lower, :title))
            when "author" then ds.order(Sequel.function(:lower, :authors), :title)
-           when "rating" then ds.order(Sequel.desc(:rating, nulls: :last), :title)
+           when "rating" then ds.order(Sequel.desc(Sequel[:ub][:rating], nulls: :last), :title)
            when "read"   then ds.order(Sequel.desc(:last_read, nulls: :last))
            when "published" then ds.order(Sequel.asc(year_expr, nulls: :last), :title)
            when "published_desc" then ds.order(Sequel.desc(year_expr, nulls: :last), :title)
-           else ds.order(Sequel.desc(:created_at), Sequel.desc(:id))
+           else ds.order(Sequel.desc(Sequel[:books][:created_at]), Sequel.desc(Sequel[:books][:id]))
            end
-      @books = ds.eager(:borrows).all
-      @counts = base.unordered.group_and_count(:status).to_h { [_1[:status], _1[:count]] }
+      @books = Book.preload_entries(ds.eager(:borrows).all, me)
+      @counts = base.unordered.group_and_count(Sequel[:ub][:status].as(:status)).to_h { [_1[:status] || "none", _1[:count]] }
       @counts["all"] = @counts.values.sum
       @all_tags = list_values(:tags)
       @all_genres = list_values(:genres)
-      @lists = ReadingList.order(:name).all
+      @enrich = Enricher.status
+      @lists = ReadingList.where(user_id: Current.user.id).order(:name).all
       erb :index
     end
 
@@ -180,7 +280,8 @@ module Shelf
 
     get "/books/:id" do
       @book = Book[params["id"]] or halt 404
-      @lists = ReadingList.order(:name).all
+      @lists = ReadingList.where(user_id: Current.user.id).order(:name).all
+      @household = UserBook.where(book_id: @book.id).exclude(user_id: Current.user.id).exclude(status: nil).eager(:user).all
       @duplicate = Duplicates.match_for(@book)
       erb :show
     end
@@ -352,12 +453,12 @@ module Shelf
     # --- reading lists ---------------------------------------------------
 
     get "/lists" do
-      @lists = ReadingList.order(Sequel.desc(:updated_at)).eager(:items).all
+      @lists = ReadingList.order(Sequel.desc(:updated_at)).eager(:items, :user).all
       erb :lists
     end
 
     post "/lists" do
-      list = ReadingList.new(name: params["name"].to_s.strip, description: params["description"])
+      list = ReadingList.new(name: params["name"].to_s.strip, description: params["description"], user_id: Current.user.id)
       halt 422, "A list needs a name" unless list.valid?
       list.save
       # Created from a book page or the bulk bar: add the book(s) straight away.
@@ -371,34 +472,34 @@ module Shelf
     end
 
     patch "/lists/:id" do
-      list = ReadingList[params["id"]] or halt 404
+      list = own_list!
       list.set(name: params["name"].to_s.strip, description: params["description"], show_ratings: params.key?("show_ratings"))
       list.valid? ? list.save_changes : flash!("A list needs a name.")
       redirect "/lists/#{list.id}"
     end
 
     delete "/lists/:id" do
-      ReadingList[params["id"]]&.destroy
+      own_list!.destroy
       flash!("List deleted. The books are still in your library.")
       redirect "/lists"
     end
 
     post "/lists/:id/share" do
-      list = ReadingList[params["id"]] or halt 404
+      list = own_list!
       list.share!
       flash!(params["regenerate"] ? "New link made. The old one no longer works." : "Sharing on.")
       redirect "/lists/#{list.id}"
     end
 
     delete "/lists/:id/share" do
-      list = ReadingList[params["id"]] or halt 404
+      list = own_list!
       list.unshare!
       flash!("Sharing off. The link no longer works.")
       redirect "/lists/#{list.id}"
     end
 
     post "/lists/:id/items" do
-      list = ReadingList[params["id"]] or halt 404
+      list = own_list!
       books = Book.where(id: Array(params["book_ids"]).map(&:to_i)).all
       added = books.count { list.add!(_1, note: params["note"]) }
       list.this.update(updated_at: Time.now)
@@ -412,7 +513,7 @@ module Shelf
     end
 
     patch "/lists/:id/items/:item_id" do
-      item = ReadingListItem.first(id: params["item_id"].to_i, reading_list_id: params["id"].to_i) or halt 404
+      item = ReadingListItem.first(id: params["item_id"].to_i, reading_list_id: own_list!.id) or halt 404
       if params["move"]
         item.list.move!(item, params["move"])
       else
@@ -422,7 +523,7 @@ module Shelf
     end
 
     delete "/lists/:id/items/:item_id" do
-      item = ReadingListItem.first(id: params["item_id"].to_i, reading_list_id: params["id"].to_i) or halt 404
+      item = ReadingListItem.first(id: params["item_id"].to_i, reading_list_id: own_list!.id) or halt 404
       item.destroy
       redirect "/lists/#{item.reading_list_id}"
     end
@@ -507,9 +608,10 @@ module Shelf
     # --- compare ---------------------------------------------------------
 
     get "/compare" do
-      @books = Book.exclude(rating: nil).where(Sequel.|({ Sequel.~(gr_avg_rating: nil) => true }, Sequel.~(ol_avg_rating: nil))).all
+      rated = Book.with_entries.exclude(Sequel[:ub][:rating] => nil)
+      @books = Book.preload_entries(rated.where(Sequel.|({ Sequel.~(gr_avg_rating: nil) => true }, Sequel.~(ol_avg_rating: nil))).all)
       @books.sort_by! { -(_1.rating - _1.community_rating).abs }
-      @unrated_community = Book.exclude(rating: nil).where(gr_avg_rating: nil, ol_avg_rating: nil).count
+      @unrated_community = rated.where(gr_avg_rating: nil, ol_avg_rating: nil).count
       erb :compare
     end
 
@@ -542,15 +644,16 @@ module Shelf
     end
 
     get "/export.json" do
-      attachment "books-#{Date.today}.booklog.json"
+      attachment "books-#{Current.user.first_name.downcase}-#{Date.today}.booklog.json"
       content_type :json
-      JSON.pretty_generate(Booklog.export(Book.order(:id).eager(:reads, :borrows).all))
+      JSON.pretty_generate(Booklog.export(Book.preload_entries(Book.order(:id).eager(:borrows).all),
+                                          name: "#{Current.user.first_name}'s books"))
     end
 
     get "/export.csv" do
-      attachment "books-#{Date.today}.goodreads.csv"
+      attachment "books-#{Current.user.first_name.downcase}-#{Date.today}.goodreads.csv"
       content_type "text/csv"
-      Exporters::GoodreadsCsv.call(Book.order(:id).eager(:reads).all)
+      Exporters::GoodreadsCsv.call(Book.preload_entries(Book.order(:id).all))
     end
 
     not_found { "Not found" }

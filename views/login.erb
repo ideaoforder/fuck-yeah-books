@@ -1,0 +1,12 @@
+<form class="card login" method="post" action="/login">
+  <h1>Log in</h1>
+  <% if @error %><p class="error"><%= h @error %></p><% end %>
+  <% if @no_accounts %>
+    <p class="muted">No accounts yet. On the server, run <code>bin/user add "Your Name" you@example.com</code>.
+      The first account takes over the existing library's ratings, reviews and reads.</p>
+  <% end %>
+  <input type="hidden" name="next" value="<%= h params['next'] %>">
+  <label>Email <input type="email" name="email" value="<%= h @email %>" autocomplete="username" required autofocus></label>
+  <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+  <button>Log in</button>
+</form>

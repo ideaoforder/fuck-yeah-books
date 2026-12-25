@@ -1,0 +1,81 @@
+#!/usr/bin/env ruby
+# Manage accounts. Everyone shares one library; reading data is per person.
+#
+#   bin/user list
+#   bin/user add "Mark Smith" mark@example.com     # prompts for a password
+#   bin/user passwd mark@example.com
+#   bin/user rename mark@example.com "Mark S."
+#   bin/user remove kate@example.com                # deletes her ratings/reads/lists, not the books
+#
+# Passwords: prompted (hidden) by default; `--password-stdin` reads one line
+# from stdin, or set SHELF_PASSWORD. The first account added takes over the
+# library's existing ratings, reviews and reads (the "Owner" placeholder).
+require "io/console"
+require_relative "../app"
+include Shelf
+
+def password!
+  if ARGV.delete("--password-stdin") then $stdin.gets.to_s.chomp
+  elsif ENV["SHELF_PASSWORD"] then ENV["SHELF_PASSWORD"]
+  else
+    a = IO.console.getpass("Password (8+ characters): ")
+    b = IO.console.getpass("Again: ")
+    abort "Passwords don't match." unless a == b
+    a
+  end
+end
+
+def find!(email) = User.first(email: email.to_s.strip.downcase) || abort("No user with email #{email.inspect}")
+
+def save!(user)
+  user.save
+  user
+rescue Sequel::ValidationFailed => e
+  abort e.message
+end
+
+cmd = ARGV.shift
+case cmd
+when "list"
+  users = User.order(:id).all
+  puts "No users." if users.empty?
+  users.each do |u|
+    books = u.user_books_dataset.exclude(status: nil).count
+    state = u.email ? (u.password_digest ? "" : " (no password)") : " (placeholder: unclaimed existing data)"
+    puts format("%-3d %-20s %-32s %5d books%s", u.id, u.name, u.email || "-", books, state)
+  end
+when "add"
+  name, email = ARGV.shift(2)
+  abort 'usage: bin/user add "Name" email@example.com' unless name && email
+  pw = password!
+  if (placeholder = User.placeholder)
+    placeholder.set(name: name, email: email)
+    placeholder.password = pw
+    save!(placeholder)
+    puts "Created #{name} <#{placeholder.email}>. It takes over the existing library's ratings, reviews, reads and lists."
+  else
+    u = User.new(name: name, email: email)
+    u.password = pw
+    save!(u)
+    puts "Created #{name} <#{u.email}>."
+  end
+when "passwd"
+  u = find!(ARGV.shift)
+  u.password = password!
+  save!(u)
+  puts "Password changed for #{u.email}. (Existing sessions stay logged in until they log out.)"
+when "rename"
+  u = find!(ARGV.shift)
+  u.name = ARGV.shift or abort "usage: bin/user rename email \"New Name\""
+  save!(u)
+  puts "Renamed to #{u.name}."
+when "remove"
+  u = find!(ARGV.shift)
+  print "Delete #{u.name} and their ratings, reviews, reads and lists? Books stay. [y/N] "
+  abort "Cancelled." unless $stdin.gets.to_s.strip.downcase == "y"
+  u.destroy
+  puts "Removed."
+else
+  puts File.read(__FILE__)[/^# Manage.*?(?=^require)/m].gsub(/^# ?/, "")
+  exit(cmd ? 1 : 0)
+end

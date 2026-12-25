@@ -46,9 +46,14 @@ module Shelf
         book = Duplicates.keys_for(Book.new(attrs.slice(*Duplicates::MATCH_ATTRS))).lazy.map { index[_1] }.find(&:itself)
 
         if book
-          attrs.each { |k, v| book[k] = v if book[k].nil? || book[k] == "" }
+          # Fill blanks only. Personal fields (rating, review, …) go through the
+          # accessors, so they land in the importing person's entry.
+          attrs.each do |k, v|
+            cur = book.public_send(k)
+            book.public_send(:"#{k}=", v) if cur.nil? || cur == ""
+          end
           book.gr_avg_rating = attrs[:gr_avg_rating] if attrs[:gr_avg_rating]
-          if Book::STATUS_RANK.fetch(attrs[:status], 0) > Book::STATUS_RANK.fetch(book.status, 0)
+          if attrs[:status] && Book::STATUS_RANK.fetch(attrs[:status], 0) > Book::STATUS_RANK.fetch(book.status, 0)
             book.status = attrs[:status]
           end
           book.status = "read" if book.rating && !book.rateable?

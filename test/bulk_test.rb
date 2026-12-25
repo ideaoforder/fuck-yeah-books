@@ -147,4 +147,24 @@ class BulkTest < ShelfTest
     get "/books/#{b.id}"
     assert_includes last_response.body, %(name="finished_on" value="")
   end
+
+  def test_refresh_metadata_in_background
+    Enricher.pause = 0
+    Lookup.http = lambda do |url|
+      { "works/OL1W.json" => { "subjects" => ["Science fiction", "Classic Literature"], "first_publish_date" => "1965" } }
+        .find { |k, _| url.include?(k) }&.last
+    end
+    dune = Book.create(title: "Dune", authors: "Frank Herbert", openlibrary_work: "OL1W")
+    mine = Book.create(title: "Mine", authors: "Me", openlibrary_work: "OL1W", genres: "Comfort reads")
+    r = Bulk.apply([dune.id, mine.id], "refresh")
+    assert_match(/Refreshing 2 books in the background/, r.to_s)
+    sleep 0.02 while Enricher.status[:running]
+    assert_equal ["Science Fiction, Classics", 1965], [dune.refresh.genres, dune.original_year]
+    assert_equal "Comfort reads", mine.refresh.genres, "never overwrites what you set"
+    get "/"
+    assert_includes last_response.body, %(<option value="refresh">Refresh metadata</option>)
+  ensure
+    Enricher.pause = nil
+    Lookup.http = ->(url) { FAKE_OL[url] }
+  end
 end

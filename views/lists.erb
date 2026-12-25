@@ -15,7 +15,7 @@
           <% l.items.first(4).each do |it| %><%= cover(it.book, "M", "thumb") %><% end %>
         </div>
         <strong><%= h l.name %></strong>
-        <span class="muted"><%= l.items.size %> <%= l.items.size == 1 ? "book" : "books" %><%= " · shared" if l.shared? %></span>
+        <span class="muted"><%= l.items.size %> <%= l.items.size == 1 ? "book" : "books" %><%= " · shared" if l.shared? %><%= " · #{h l.user.first_name}'s" if l.user && !l.owned_by?(Shelf::Current.user) %></span>
       </a>
     <% end %>
   </div>

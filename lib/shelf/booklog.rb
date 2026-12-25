@@ -43,13 +43,14 @@ module Shelf
         "name" => rl.name,
         "description" => rl.description.to_s.empty? ? nil : rl.description,
         "url" => url,
+        "author" => rl.user && { "@type" => "Person", "name" => rl.user.first_name },
         "booklogVersion" => VERSION,
         "itemListOrder" => "https://schema.org/ItemListOrderAscending",
         "numberOfItems" => rl.items.size,
         "itemListElement" => rl.items.map do |it|
           b = book(it.book, personal: false)
-          if rl.show_ratings && it.book.rating
-            b["review"] = { "@type" => "Review", "reviewRating" => { "@type" => "Rating", "ratingValue" => it.book.rating,
+          if rl.show_ratings && (r = rl.rating_for(it.book))
+            b["review"] = { "@type" => "Review", "reviewRating" => { "@type" => "Rating", "ratingValue" => r,
                                                                      "bestRating" => 5, "worstRating" => 0 } }
           end
           { "@type" => "ListItem", "position" => it.position, "description" => it.note, "item" => b }.compact
@@ -58,7 +59,7 @@ module Shelf
     end
 
     # A single review in canonical schema.org shape: Review → itemReviewed → Book.
-    def review(b, reader: ENV["SHELF_READER"])
+    def review(b, reader: Current.user&.name)
       {
         "@context" => "https://schema.org",
         "@type" => "Review",

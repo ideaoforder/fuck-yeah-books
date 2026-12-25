@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title><%= h @list.name %> · a reading list</title>
+  <title><%= h @list.name %> · a reading list<%= " from #{h @list.user.first_name}" if @list.user %></title>
   <%# Link previews in Messages/Slack/etc. %>
   <meta property="og:type" content="website">
   <meta property="og:title" content="<%= h @list.name %>">

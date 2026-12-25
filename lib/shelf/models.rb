@@ -5,8 +5,94 @@ module Shelf
     plugin :timestamps, update_on_create: true
     plugin :validation_helpers
 
-    one_to_many :reads,   class: "Shelf::Read",   order: [Sequel.asc(:finished_on, nulls: :first), :id]
-    one_to_many :borrows, class: "Shelf::Borrow", order: Sequel.desc(:borrowed_on)
+    READS_ORDER = [Sequel.asc(:finished_on, nulls: :first), :id].freeze
+
+    one_to_many :all_reads,  class: "Shelf::Read", order: READS_ORDER   # everyone's
+    one_to_many :user_books, class: "Shelf::UserBook"
+    one_to_many :borrows,    class: "Shelf::Borrow", order: Sequel.desc(:borrowed_on)
+
+    # --- per-person reading data -------------------------------------------
+    # status, rating, review, reviewed_on and notes live in user_books, one row
+    # per reader. On a Book they read and write the *current user's* row
+    # (Shelf::Current.user), so `book.rating = 4; book.save_changes` just works.
+    PERSONAL = %i[status rating review reviewed_on notes].freeze
+
+    PERSONAL.each do |attr|
+      define_method(attr) { Current.user ? entry.public_send(attr) : nil }
+      define_method(:"#{attr}=") { |v| entry.public_send(:"#{attr}=", v) }
+    end
+
+    # This book's UserBook for a reader (built, unsaved, if they have none).
+    def entry(user = Current.user)
+      raise ArgumentError, "no current user" unless user
+      (@entries ||= {})[user.id] ||= (id && UserBook.first(user_id: user.id, book_id: id)) || UserBook.new(user_id: user.id)
+    end
+
+    # Someone else's entry, read-only; nil if they have none.
+    def entry_for(user)
+      return nil unless user && id
+      @entries&.[](user.id) || UserBook.first(user_id: user.id, book_id: id)
+    end
+
+    # Load the current user's entries for many books in one query (list pages).
+    def self.preload_entries(books, user = Current.user)
+      return books unless user && books.any?
+      found = UserBook.where(user_id: user.id, book_id: books.map(&:id)).to_hash(:book_id)
+      books.each { |b| b.instance_variable_set(:@entries, { user.id => found[b.id] || UserBook.new(user_id: user.id) }) }
+    end
+
+    # Books left-joined to a reader's user_books row as `ub`, for filtering and
+    # sorting on personal fields in SQL.
+    def self.with_entries(user = Current.user)
+      dataset.left_join(Sequel[:user_books].as(:ub), { Sequel[:ub][:book_id] => Sequel[:books][:id], Sequel[:ub][:user_id] => user.id })
+             .select_all(:books)
+    end
+
+    # The current reader's reads of this book.
+    def reads
+      return [] unless id && Current.user
+      @reads ||= reads_dataset.order(*READS_ORDER).all
+    end
+
+    def reads_dataset = Read.where(book_id: id, user_id: Current.user&.id)
+
+    def add_read(attrs)
+      @reads = nil
+      Read.create(attrs.merge(book_id: id, user_id: Current.user.id))
+    end
+
+    def refresh
+      @entries = nil
+      @reads = nil
+      super
+    end
+
+    def entries_dirty? = @entries&.values&.any? { |e| e.new? ? !e.blank? : e.modified? }
+
+    # Book-column changes go through Sequel as usual; personal changes ride
+    # along. save_changes on a book whose only change is personal still
+    # validates (rating vs status) and saves the entry.
+    def save_changes(opts = OPTS)
+      result = super
+      return result if result
+      return nil unless entries_dirty?
+      raise Sequel::ValidationFailed, self unless valid?
+      save_entries
+      self
+    end
+
+    def after_save
+      super
+      save_entries
+    end
+
+    def save_entries
+      @entries&.each_value do |e|
+        next if e.new? && e.blank?
+        e.book_id ||= id
+        e.new? ? e.save : e.save_changes
+      end
+    end
 
     FORMATS  = %w[hardcover paperback ebook audiobook other].freeze
     STATUSES = { "want" => "Want to read", "reading" => "Reading", "read" => "Read", "dnf" => "Did not finish",
@@ -32,18 +118,16 @@ module Shelf
       self.isbn13 = ISBN.normalize(isbn13) if isbn13
       self.isbn10 ||= ISBN.to10(isbn13)
       self.format = nil if format.to_s.empty?
-      self.status = "want" if status.to_s.empty?
+      if Current.user
+        self.status = nil if status == ""
+        self.status = "want" if new? && status.nil? # whoever adds a book starts as "want"
+      end
       self.tags = Genres.normalize_list(tags) if tags
       self.genres = Genres.normalize_list(genres) if genres
       super
     end
 
     def before_save
-      changed = changed_columns
-      if (changed.include?(:review) || changed.include?(:rating)) && !changed.include?(:reviewed_on) &&
-         (review.to_s.strip != "" || rating)
-        self.reviewed_on = Date.today
-      end
       self.added_on ||= Date.today
       super
     end
@@ -51,7 +135,7 @@ module Shelf
     def validate
       super
       errors.add(:title, "or a valid ISBN is required") if title.to_s.strip.empty? && isbn13.nil?
-      validates_includes STATUSES.keys, :status
+      errors.add(:status, "is not valid") unless status.nil? || STATUSES.key?(status)
       validates_includes FORMATS, :format, allow_nil: true
       if rating && !(rating > 0 && rating <= 5 && (rating * 4 % 1).zero?)
         errors.add(:rating, "must be between 0.25 and 5, in quarter steps")
@@ -147,8 +231,27 @@ module Shelf
     end
   end
 
+  # One reader's status/rating/review/notes for one book.
+  class UserBook < Sequel::Model(DB[:user_books])
+    plugin :timestamps, update_on_create: true
+    many_to_one :user, class: "Shelf::User"
+    many_to_one :book, class: "Shelf::Book"
+
+    def blank? = Book::PERSONAL.all? { self[_1].nil? || self[_1] == "" }
+
+    def before_save
+      changed = changed_columns
+      if (changed.include?(:review) || changed.include?(:rating)) && !changed.include?(:reviewed_on) &&
+         (review.to_s.strip != "" || rating)
+        self.reviewed_on = Date.today
+      end
+      super
+    end
+  end
+
   class Read < Sequel::Model(DB[:reads])
     many_to_one :book, class: "Shelf::Book"
+    many_to_one :user, class: "Shelf::User"
   end
 
   class Borrow < Sequel::Model(DB[:borrows])

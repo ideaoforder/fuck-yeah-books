@@ -85,9 +85,23 @@ A full library export is an `ItemList` of `Book`s, each with an embedded `review
 - JSON Schema (draft 2020-12): [`public/schema/booklog.schema.json`](public/schema/booklog.schema.json), also served at `/schema/booklog.schema.json`.
 - The importer accepts a full export, a single Book, a single Review, or an array of either. Exporting and re-importing a Booklog file loses nothing; there's a test for that.
 
-## Deploying
+## Accounts
 
-The app has no login yet. Everything a stranger is meant to see lives under `/l/` (shared reading lists) and the static assets (`/style.css`, `/favicon.*`, icons). Put everything else behind auth.
+Everyone shares one library: the books, editions, covers, genres, tags, what you own and who borrowed what. Each person has their own status, rating, review, private notes and read dates for every book, and their own reading lists (visible to everyone, editable by the owner). Exports and the Compare page are for whoever is logged in; book pages show the other readers' status and rating.
+
+```sh
+bin/user add "Mark Smith" mark@example.com   # prompts for a password
+bin/user add "Kate Smith" kate@example.com
+bin/user list | passwd EMAIL | rename EMAIL "Name" | remove EMAIL
+```
+
+Passwords are hashed with scrypt (Ruby's OpenSSL, no native gem). `--password-stdin` or `SHELF_PASSWORD` make it scriptable. The first account created takes over the existing library's ratings, reviews, reads and lists.
+
+Sessions are signed with `SESSION_SECRET`. In development one is generated into `.env` on first boot; in production (`APP_ENV=production`) it's required: `openssl rand -hex 64`.
+
+
+
+Everything requires a login except `/login`, shared reading lists under `/l/`, and static assets. Set `APP_ENV=production` and `SESSION_SECRET`; cookies are then `Secure`, so serve it over HTTPS.
 
 ## Layout
 

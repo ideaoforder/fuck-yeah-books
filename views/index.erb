@@ -1,8 +1,14 @@
+<% if @enrich[:running] %>
+  <p class="flash">Refreshing metadata… <%= @enrich[:done] %> of <%= @enrich[:total] %> done. <a href="<%= h request.fullpath %>">Reload</a></p>
+<% end %>
 <form class="toolbar" method="get" action="/">
   <div class="tabs">
     <a href="<%= h index_url(status: nil) %>" class="<%= 'on' unless @status %>">All <small><%= @counts['all'] %></small></a>
     <% Shelf::Book::STATUSES.each do |key, label| %>
       <a href="<%= h index_url(status: key) %>" class="<%= 'on' if @status == key %>"><%= label %> <small><%= @counts[key].to_i %></small></a>
+    <% end %>
+    <% if @counts["none"].to_i.positive? || @status == "none" %>
+      <a href="<%= h index_url(status: 'none') %>" class="<%= 'on' if @status == 'none' %>" title="Books you haven't given a status">No status <small><%= @counts["none"].to_i %></small></a>
     <% end %>
     <span class="seg" role="group" aria-label="Owned filter">
       <a href="<%= h index_url(owned: nil) %>" class="<%= 'on' unless @owned %>">Any</a>

@@ -26,7 +26,7 @@ module Shelf
                 "gr" => "Same Goodreads book", "title" => "Same title & author" }.freeze
 
     MERGE_FILL = %i[isbn13 isbn10 title subtitle authors publisher published_year pages format cover_url
-                    rating reviewed_on openlibrary_id openlibrary_work goodreads_id storygraph_id
+                    openlibrary_id openlibrary_work goodreads_id storygraph_id
                     gr_avg_rating ol_avg_rating ol_rating_count looked_up_at scanned_at
                     original_year genres].freeze
 
@@ -49,7 +49,7 @@ module Shelf
     def pair(a, b) = [a, b].minmax
 
     def groups
-      books = Book.eager(:reads).all
+      books = Book.preload_entries(Book.all)
       by_id = books.to_h { [_1.id, _1] }
       dismissed = dismissed_pairs
       parent = {} # union-find over book ids
@@ -101,35 +101,48 @@ module Shelf
       others = Array(others).reject { _1.id == keeper.id }
       DB.transaction do
         others.each do |o|
+          # Shared book data: fill blanks, union tags.
           MERGE_FILL.each { |c| keeper[c] = o[c] if blank?(keeper[c]) && !blank?(o[c]) }
-          %i[review notes].each do |c|
-            parts = [keeper[c], o[c]].map { _1.to_s.strip }.reject(&:empty?).uniq
-            keeper[c] = parts.empty? ? nil : parts.join("\n\n---\n\n")
-          end
           keeper.tags = (keeper.tag_list | o.tag_list).join(", ").then { _1.empty? ? nil : _1 }
           keeper.owned ||= o.owned
           keeper.added_on = [keeper.added_on, o.added_on].compact.min
-          if Book::STATUS_RANK.fetch(o.status, 0) > Book::STATUS_RANK.fetch(keeper.status, 0)
-            keeper.status = o.status
+          keeper.save_changes(validate: false)
+
+          # Each reader's data, separately.
+          UserBook.where(book_id: o.id).all.each { merge_entry!(keeper, _1) }
+          Read.where(book_id: o.id).all.each do |r|
+            have = Read.where(book_id: keeper.id, user_id: r.user_id).select_map(:finished_on)
+            dup = r.finished_on ? have.include?(r.finished_on) : have.any?
+            dup ? r.destroy : r.update(book_id: keeper.id)
           end
 
-          have = keeper.reads.map(&:finished_on)
-          o.reads.each do |r|
-            if r.finished_on ? have.include?(r.finished_on) : have.any?
-              r.destroy
-            else
-              r.update(book_id: keeper.id)
-              have << r.finished_on
-            end
-          end
           DB[:borrows].where(book_id: o.id).update(book_id: keeper.id)
+          on_lists = DB[:reading_list_items].where(book_id: keeper.id).select_map(:reading_list_id)
+          DB[:reading_list_items].where(book_id: o.id).exclude(reading_list_id: on_lists).update(book_id: keeper.id)
 
           o.destroy
-          keeper.save_changes
           keeper.refresh
         end
       end
       keeper
+    end
+
+    # Fold one reader's entry for a duplicate into their entry for the keeper.
+    def merge_entry!(keeper, other)
+      mine = UserBook.first(book_id: keeper.id, user_id: other.user_id)
+      return other.update(book_id: keeper.id) unless mine
+
+      mine.rating ||= other.rating
+      mine.reviewed_on ||= other.reviewed_on
+      %i[review notes].each do |c|
+        parts = [mine[c], other[c]].map { _1.to_s.strip }.reject(&:empty?).uniq
+        mine[c] = parts.empty? ? nil : parts.join("\n\n---\n\n")
+      end
+      if mine.status.nil? || Book::STATUS_RANK.fetch(other.status, 0) > Book::STATUS_RANK.fetch(mine.status, 0)
+        mine.status = other.status || mine.status
+      end
+      mine.save_changes
+      other.destroy
     end
 
     def blank?(v) = v.nil? || v == ""

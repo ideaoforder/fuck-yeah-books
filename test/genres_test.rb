@@ -31,7 +31,7 @@ class GenresTest < ShelfTest
     end
     b = Book.create(isbn13: "9780547928227")
     b.enrich!
-    assert_equal [1937, 2012, "Fantasy, Children's"], b.refresh.values.values_at(:original_year, :published_year, :genres)
+    assert_equal [1937, 2012, "Fantasy, Children's"], attrs(b.refresh, :original_year, :published_year, :genres)
 
     mine = Book.create(title: "The Hobbit", authors: "Tolkien", openlibrary_work: "OL262758W", genres: "comfort reads")
     mine.enrich!
@@ -52,7 +52,7 @@ class GenresTest < ShelfTest
 
     setup
     Enricher.import(JSON.generate(json))
-    assert_equal [1965, "Science Fiction, Classics"], Book.first(title: "Dune").values.values_at(:original_year, :genres)
+    assert_equal [1965, "Science Fiction, Classics"], attrs(Book.first(title: "Dune"), :original_year, :genres)
   end
 
   def library
@@ -103,6 +103,6 @@ class GenresTest < ShelfTest
     assert_includes last_response.body, %(href="/?tag=favorites")
     assert_includes last_response.body, "First published"
     patch "/books/#{@none.id}", book: { title: "Mystery Book", genres: "Mystery,  mystery , Noir", original_year: "1950" }
-    assert_equal ["Mystery, Noir", 1950], @none.refresh.values.values_at(:genres, :original_year)
+    assert_equal ["Mystery, Noir", 1950], attrs(@none.refresh, :genres, :original_year)
   end
 end

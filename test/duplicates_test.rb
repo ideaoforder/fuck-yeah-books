@@ -79,9 +79,9 @@ class DuplicatesTest < ShelfTest
     refute_equal old.id, b.id
     # edition details come from the scan…
     assert_equal ["9780547928227", "The Hobbit", "paperback", "Mariner", 300, true],
-                 b.values.values_at(:isbn13, :title, :format, :publisher, :pages, :owned)
+                 attrs(b, :isbn13, :title, :format, :publisher, :pages, :owned)
     # …your data comes from the old entry
-    assert_equal ["read", 4.5, "Second breakfast.", "fantasy"], b.values.values_at(:status, :rating, :review, :tags)
+    assert_equal ["read", 4.5, "Second breakfast.", "fantasy"], attrs(b, :status, :rating, :review, :tags)
     assert_equal [Date.new(2020, 1, 1)], b.reads.map(&:finished_on)
     assert_equal ["Sam"], b.borrows.map(&:borrowed_by)
     assert b.scanned_at
@@ -143,11 +143,12 @@ class DuplicatesTest < ShelfTest
   end
 
   def test_migration_004_marks_scanned_books_owned
-    scanned = Book.create(title: "S", scanned_at: Time.now)
-    plain = Book.create(title: "P")
-    Sequel::Migrator.run(DB, File.join(ROOT, "db/migrations"), target: 3)
-    Sequel::Migrator.run(DB, File.join(ROOT, "db/migrations"))
-    assert scanned.refresh.owned
-    refute plain.refresh.owned
+    db = Sequel.sqlite
+    dir = File.join(ROOT, "db/migrations")
+    Sequel::Migrator.run(db, dir, target: 3)
+    scanned = db[:books].insert(title: "S", scanned_at: Time.now)
+    plain = db[:books].insert(title: "P")
+    Sequel::Migrator.run(db, dir, target: 4)
+    assert_equal [true, false], [scanned, plain].map { db[:books].where(id: _1).get(:owned) }
   end
 end

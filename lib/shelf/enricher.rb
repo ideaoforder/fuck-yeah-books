@@ -100,7 +100,11 @@ module Shelf
       # Books added by ISBN whose lookup found nothing (shown as "ISBN 978…").
       def placeholders = Book.exclude(isbn13: nil).where(Sequel.|({ title: nil }, { title: "" }))
 
-      def enrich_all_in_background(scope = Book.where(looked_up_at: nil), pause: 0.5)
+      # Seconds between lookups (politeness to Open Library). Tests set 0.
+      attr_writer :pause
+      def pause = @pause || 0.5
+
+      def enrich_all_in_background(scope = Book.where(looked_up_at: nil), pause: self.pause)
         ids = scope.select_map(:id)
         @lock.synchronize do
           return false if @state[:running] || ids.empty?

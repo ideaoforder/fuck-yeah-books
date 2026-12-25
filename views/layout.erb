@@ -17,6 +17,7 @@
 <body>
   <header>
     <a class="brand" href="/"><img src="/favicon.svg" alt="" width="22" height="22"> Shelf</a>
+    <% if Shelf::Current.user %>
     <nav>
       <a href="/">Library</a>
       <a href="/scan">Scan</a>
@@ -27,6 +28,11 @@
       <a href="/duplicates">Duplicates</a>
       <a href="/import">Import / Export</a>
     </nav>
+    <form method="post" action="/logout" class="whoami">
+      <span class="muted"><%= h Shelf::Current.user.first_name %></span>
+      <button class="small ghost">Log out</button>
+    </form>
+    <% end %>
   </header>
   <main>
     <%= flash_msg %>

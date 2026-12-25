@@ -9,6 +9,12 @@ module Shelf
     plugin :validation_helpers
 
     one_to_many :items, class: "Shelf::ReadingListItem", order: :position
+    many_to_one :user, class: "Shelf::User"
+
+    def owned_by?(u) = u && user_id == u.id
+
+    # The owner's rating for a book on this list (for the shared page).
+    def rating_for(book) = book.entry_for(user)&.rating
 
     def validate
       super

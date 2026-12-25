@@ -107,7 +107,7 @@ class AppTest < ShelfTest
     csv = File.read(File.join(FIXTURES, "goodreads_library_export.csv")).sub(",0,4.34,Scholastic", ",4,4.34,Scholastic")
     r = Shelf::Enricher.import(csv)
     assert_empty r.errors
-    assert_equal ["read", 4.0], Shelf::Book.first(title: "Catching Fire").values.values_at(:status, :rating)
+    assert_equal ["read", 4.0], attrs(Shelf::Book.first(title: "Catching Fire"), :status, :rating)
   end
 
   def test_inline_rating_keeps_dnf_and_can_clear

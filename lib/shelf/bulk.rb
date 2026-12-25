@@ -8,11 +8,13 @@ module Shelf
       "add_tag" => "Add tag", "remove_tag" => "Remove tag",
       "read_on" => "Set date read", "clear_read_dates" => "Clear date read",
       "add_to_list" => "Add to list",
+      "refresh" => "Refresh metadata",
       "delete" => "Delete"
     }.freeze
 
-    Result = Struct.new(:changed, :skipped, :errors) do
+    Result = Struct.new(:changed, :skipped, :errors, :note) do
       def to_s
+        return note if note
         msg = "#{changed} #{changed == 1 ? 'book' : 'books'} updated"
         msg += ". #{skipped} skipped: #{errors.uniq.first(2).join('; ')}" if skipped.positive?
         msg
@@ -26,9 +28,20 @@ module Shelf
       value = value.to_s.strip
       raise ArgumentError, "#{ACTIONS[action]} needs a value" if %w[status add_tag remove_tag read_on add_to_list].include?(action) && value.empty?
       list = action == "add_to_list" ? (ReadingList[value.to_i] or raise ArgumentError, "No such reading list") : nil
+      raise ArgumentError, "That list isn't yours" if list && !list.owned_by?(Current.user)
       date = action == "read_on" ? parse_date(value) : nil
 
       result = Result.new(0, 0, [])
+
+      # Lookups are slow and rate-limited, so they run in the background. They
+      # only fill blanks (genres, first-published year, cover…), never edits.
+      if action == "refresh"
+        n = Book.where(id: Array(ids).map(&:to_i)).count
+        started = Enricher.enrich_all_in_background(Book.where(id: Array(ids).map(&:to_i)))
+        result.changed = started ? n : 0
+        result.note = started ? "Refreshing #{n} #{n == 1 ? 'book' : 'books'} in the background (about #{(n * 1.5).ceil} seconds). Reload to see results." : "A refresh is already running. Try again when it finishes."
+        return result
+      end
       DB.transaction do
         Book.where(id: Array(ids).map(&:to_i)).each do |book|
           case action

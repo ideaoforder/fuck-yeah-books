@@ -110,7 +110,7 @@ class ReadingListsTest < ShelfTest
     assert_equal 1, r.created
     b = Book.first
     assert_equal ["Dune", "9780441013593", 1965, "Science Fiction", "want", nil],
-                 b.values.values_at(:title, :isbn13, :original_year, :genres, :status, :rating)
+                 attrs(b, :title, :isbn13, :original_year, :genres, :status, :rating)
   end
 
   def test_book_page_and_bulk_add
