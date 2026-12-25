@@ -48,6 +48,10 @@
     </select>
     <input name="value" id="bulk-tag" data-for="add_tag remove_tag" list="all-tags" placeholder="tag" disabled hidden>
     <input type="date" name="value" id="bulk-date" data-for="read_on" max="<%= today %>" disabled hidden>
+    <select name="value" id="bulk-list" data-for="add_to_list" disabled hidden>
+      <% if @lists.empty? %><option value="" disabled selected>No lists yet. Make one under Lists</option><% end %>
+      <% @lists.each do |rl| %><option value="<%= rl.id %>"><%= h rl.name %></option><% end %>
+    </select>
     <datalist id="all-tags"><% @all_tags.each do |t| %><option value="<%= h t %>"><% end %></datalist>
     <button>Apply</button>
     <button type="button" class="ghost" id="bulk-clear">Clear</button>

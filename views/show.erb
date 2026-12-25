@@ -55,6 +55,30 @@
   </div>
 </article>
 
+<div class="card lists-card">
+  <h2>Reading lists</h2>
+  <% on = b.reading_lists %>
+  <% if on.any? %>
+    <p>On <% on.each_with_index do |rl, i| %><%= ", " if i > 0 %><a href="/lists/<%= rl.id %>"><%= h rl.name %></a><% end %></p>
+  <% end %>
+  <% others = @lists.reject { |rl| on.any? { _1.id == rl.id } } %>
+  <div class="row">
+    <% if others.any? %>
+      <form method="post" class="row" id="add-to-list" action="/lists/<%= others.first.id %>/items"
+            onsubmit="this.action = '/lists/' + this.list.value + '/items'">
+        <input type="hidden" name="book_ids[]" value="<%= b.id %>"><input type="hidden" name="return_to" value="/books/<%= b.id %>">
+        <select name="list" aria-label="Reading list"><% others.each do |rl| %><option value="<%= rl.id %>"><%= h rl.name %></option><% end %></select>
+        <button class="small">Add to list</button>
+      </form>
+    <% end %>
+    <form method="post" action="/lists" class="row">
+      <input type="hidden" name="book_ids[]" value="<%= b.id %>"><input type="hidden" name="return_to" value="/books/<%= b.id %>">
+      <input name="name" placeholder="New list…" required aria-label="New list name">
+      <button class="small ghost">Create &amp; add</button>
+    </form>
+  </div>
+</div>
+
 <section class="two">
   <div class="card">
     <h2>Reads</h2>

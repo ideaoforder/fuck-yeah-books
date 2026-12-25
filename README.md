@@ -6,6 +6,7 @@ A small, local book tracker: no Amazon, no bad UX. Sinatra + SQLite, about 1,600
 
 - **Library**: title, author, ISBN, format, status (want / reading / read / DNF / not interested), owned, tags. Tabs for each status, plus an Any / Owned / Not owned filter that combines with them and with search.
 - **Genres & first publication**: genres are mapped from Open Library subjects and Google Books categories onto a fixed list (editable per book); the original publication year comes from the Open Library work or your Goodreads export. Filter by genre and tag, sort by publication date. Backfill with `bin/enrich --genres`.
+- **Reading lists**: ordered lists of books with per-book notes. Add from a book page, the bulk bar, or the list's own search. Share a list by an unguessable link (`/l/<token>`): a read-only page plus `/l/<token>.json` (Booklog `ItemList`, importable by another Shelf). Ratings appear only if you tick "Show my ratings"; reviews, private notes, reads, loans and status never do. "New link" revokes the old one.
 - **Bulk edit**: tick books in the list (shift-click for ranges) to set status, mark owned/not owned, add/remove a tag, set or clear the date read, or delete. Read dates are also editable per read on the book page.
 - **Reads**: every time you read a book, with start and finish dates, so rereads are kept.
 - **Rating & review**: quarter-star ratings (StoryGraph-style 0.25–5), a review and private notes.
@@ -83,6 +84,10 @@ A full library export is an `ItemList` of `Book`s, each with an embedded `review
 
 - JSON Schema (draft 2020-12): [`public/schema/booklog.schema.json`](public/schema/booklog.schema.json), also served at `/schema/booklog.schema.json`.
 - The importer accepts a full export, a single Book, a single Review, or an array of either. Exporting and re-importing a Booklog file loses nothing; there's a test for that.
+
+## Deploying
+
+The app has no login yet. Everything a stranger is meant to see lives under `/l/` (shared reading lists) and the static assets (`/style.css`, `/favicon.*`, icons). Put everything else behind auth.
 
 ## Layout
 

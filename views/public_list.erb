@@ -1,0 +1,32 @@
+<% l = @list %>
+<header class="public-head">
+  <p class="muted">A reading list</p>
+  <h1><%= h l.name %></h1>
+  <% unless l.description.to_s.strip.empty? %><p class="lede"><%= simple_format(l.description) %></p><% end %>
+  <p class="muted"><%= l.items.size %> <%= l.items.size == 1 ? "book" : "books" %></p>
+</header>
+
+<ol class="public-items">
+  <% l.items.each_with_index do |it, i| b = it.book %>
+    <li>
+      <span class="pos"><%= i + 1 %></span>
+      <%= cover(b, "L", "pcover") %>
+      <div class="info">
+        <h2><%= h b.display_title %></h2>
+        <% if b.subtitle %><p class="sub"><%= h b.subtitle %></p><% end %>
+        <p class="by"><%= h b.author_list.join(", ") %><%= " · #{b.year}" if b.year %></p>
+        <% if b.genre_list.any? %><p><% b.genre_list.each do |g| %><span class="pill genre"><%= h g %></span> <% end %></p><% end %>
+        <% if l.show_ratings && b.rating %><p class="prating"><%= stars(b.rating) %></p><% end %>
+        <% if it.note %><blockquote class="note"><%= simple_format(it.note) %></blockquote><% end %>
+        <p class="muted small-links">
+          <% if b.openlibrary_work %><a href="https://openlibrary.org/works/<%= h b.openlibrary_work %>" rel="noopener">Open Library</a><% end %>
+          <% if b.isbn13 %> · ISBN <%= b.isbn13 %><% end %>
+        </p>
+      </div>
+    </li>
+  <% end %>
+</ol>
+
+<footer class="public-foot muted">
+  <a href="<%= h request.path %>.json">Download this list</a> (schema.org JSON)
+</footer>

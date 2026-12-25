@@ -1,0 +1,22 @@
+<h1>Reading lists</h1>
+
+<form class="card row" method="post" action="/lists">
+  <label style="flex:1">New list <input name="name" required placeholder="e.g. Start here: DeLillo, Books for Sam"></label>
+  <button>Create</button>
+</form>
+
+<% if @lists.empty? %>
+  <p class="empty">No lists yet. You can also add books to a new list from any book's page, or select several books in the library and choose "Add to list".</p>
+<% else %>
+  <div class="listgrid">
+    <% @lists.each do |l| %>
+      <a class="card listcard" href="/lists/<%= l.id %>">
+        <div class="covers">
+          <% l.items.first(4).each do |it| %><%= cover(it.book, "M", "thumb") %><% end %>
+        </div>
+        <strong><%= h l.name %></strong>
+        <span class="muted"><%= l.items.size %> <%= l.items.size == 1 ? "book" : "books" %><%= " · shared" if l.shared? %></span>
+      </a>
+    <% end %>
+  </div>
+<% end %>

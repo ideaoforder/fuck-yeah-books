@@ -9,6 +9,7 @@ require_relative "lib/shelf/lookup"
 require_relative "lib/shelf/genres"
 require_relative "lib/shelf/models"
 require_relative "lib/shelf/duplicates"
+require_relative "lib/shelf/reading_lists"
 require_relative "lib/shelf/bulk"
 require_relative "lib/shelf/importers/base"
 require_relative "lib/shelf/importers/goodreads"
@@ -150,6 +151,7 @@ module Shelf
       @counts["all"] = @counts.values.sum
       @all_tags = list_values(:tags)
       @all_genres = list_values(:genres)
+      @lists = ReadingList.order(:name).all
       erb :index
     end
 
@@ -178,6 +180,7 @@ module Shelf
 
     get "/books/:id" do
       @book = Book[params["id"]] or halt 404
+      @lists = ReadingList.order(:name).all
       @duplicate = Duplicates.match_for(@book)
       erb :show
     end
@@ -344,6 +347,113 @@ module Shelf
                              cover: book.cover_src("M"), url: "/books/#{book.id}" }
       status(res[:status] == "invalid" ? 422 : 200)
       res.to_json
+    end
+
+    # --- reading lists ---------------------------------------------------
+
+    get "/lists" do
+      @lists = ReadingList.order(Sequel.desc(:updated_at)).eager(:items).all
+      erb :lists
+    end
+
+    post "/lists" do
+      list = ReadingList.new(name: params["name"].to_s.strip, description: params["description"])
+      halt 422, "A list needs a name" unless list.valid?
+      list.save
+      # Created from a book page or the bulk bar: add the book(s) straight away.
+      Array(params["book_ids"]).each { (b = Book[_1.to_i]) && list.add!(b) }
+      redirect params["return_to"].to_s.start_with?("/books/") ? params["return_to"] : "/lists/#{list.id}"
+    end
+
+    get "/lists/:id" do
+      @list = ReadingList[params["id"]] or halt 404
+      erb :list
+    end
+
+    patch "/lists/:id" do
+      list = ReadingList[params["id"]] or halt 404
+      list.set(name: params["name"].to_s.strip, description: params["description"], show_ratings: params.key?("show_ratings"))
+      list.valid? ? list.save_changes : flash!("A list needs a name.")
+      redirect "/lists/#{list.id}"
+    end
+
+    delete "/lists/:id" do
+      ReadingList[params["id"]]&.destroy
+      flash!("List deleted. The books are still in your library.")
+      redirect "/lists"
+    end
+
+    post "/lists/:id/share" do
+      list = ReadingList[params["id"]] or halt 404
+      list.share!
+      flash!(params["regenerate"] ? "New link made. The old one no longer works." : "Sharing on.")
+      redirect "/lists/#{list.id}"
+    end
+
+    delete "/lists/:id/share" do
+      list = ReadingList[params["id"]] or halt 404
+      list.unshare!
+      flash!("Sharing off. The link no longer works.")
+      redirect "/lists/#{list.id}"
+    end
+
+    post "/lists/:id/items" do
+      list = ReadingList[params["id"]] or halt 404
+      books = Book.where(id: Array(params["book_ids"]).map(&:to_i)).all
+      added = books.count { list.add!(_1, note: params["note"]) }
+      list.this.update(updated_at: Time.now)
+      if request.accept?("application/json") && !request.accept?("text/html")
+        content_type :json
+        { added: added }.to_json
+      else
+        flash!(added.zero? ? "Already on #{list.name}." : "Added to #{list.name}.")
+        redirect params["return_to"].to_s.start_with?("/") ? params["return_to"] : "/lists/#{list.id}"
+      end
+    end
+
+    patch "/lists/:id/items/:item_id" do
+      item = ReadingListItem.first(id: params["item_id"].to_i, reading_list_id: params["id"].to_i) or halt 404
+      if params["move"]
+        item.list.move!(item, params["move"])
+      else
+        item.update(note: params["note"].to_s.strip.then { _1.empty? ? nil : _1 })
+      end
+      redirect "/lists/#{item.reading_list_id}#item-#{item.id}"
+    end
+
+    delete "/lists/:id/items/:item_id" do
+      item = ReadingListItem.first(id: params["item_id"].to_i, reading_list_id: params["id"].to_i) or halt 404
+      item.destroy
+      redirect "/lists/#{item.reading_list_id}"
+    end
+
+    # Library search for the list page's "add a book" box.
+    get "/api/library" do
+      content_type :json
+      q = params["q"].to_s.strip
+      return "[]" if q.length < 2
+      on_list = params["list"] ? DB[:reading_list_items].where(reading_list_id: params["list"].to_i).select_map(:book_id) : []
+      like = "%#{q}%"
+      Book.where(Sequel.ilike(:title, like) | Sequel.ilike(:authors, like) | { isbn13: ISBN.normalize(q) || q })
+          .order(Sequel.function(:lower, :title)).limit(12).all.map do |b|
+        { id: b.id, title: b.display_title, authors: b.author_list.join(", "), year: b.year,
+          cover: b.cover_src("M"), on_list: on_list.include?(b.id) }
+      end.to_json
+    end
+
+    # --- public: shared reading lists -----------------------------------
+    # Everything a stranger can see lives under /l/. When this app is
+    # deployed behind a login, exempt this prefix and nothing else.
+
+    get "/l/:token.json" do
+      @list = ReadingList.first(share_token: params["token"]) or halt 404, "This list isn't shared."
+      content_type :json
+      JSON.pretty_generate(Booklog.list(@list, url: "#{request.base_url}/l/#{@list.share_token}"))
+    end
+
+    get "/l/:token" do
+      @list = ReadingList.first(share_token: params["token"]) or halt 404, "This list isn't shared."
+      erb :public_list, layout: :public_layout
     end
 
     # --- duplicates ------------------------------------------------------

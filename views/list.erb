@@ -1,0 +1,83 @@
+<% l = @list %>
+<p class="muted"><a href="/lists">← Reading lists</a></p>
+
+<form class="card" method="post" action="/lists/<%= l.id %>">
+  <input type="hidden" name="_method" value="patch">
+  <input class="list-name" name="name" value="<%= h l.name %>" required aria-label="List name">
+  <textarea name="description" rows="2" placeholder="What's this list for? (shown on the shared page)"><%= h l.description %></textarea>
+  <div class="row">
+    <label class="check"><input type="checkbox" name="show_ratings" value="1" <%= 'checked' if l.show_ratings %>> Show my ratings on the shared page</label>
+    <button class="small">Save</button>
+  </div>
+</form>
+
+<div class="card share">
+  <h2>Sharing</h2>
+  <% if l.shared? %>
+    <% url = "#{request.base_url}/l/#{l.share_token}" %>
+    <p class="muted">Anyone with this link can see the list (titles, authors, covers, your notes<%= ", your ratings" if l.show_ratings %>). Nothing else in your library is visible.</p>
+    <div class="row">
+      <input id="share-url" value="<%= h url %>" readonly onclick="this.select()">
+      <button type="button" class="small" id="copy-link">Copy</button>
+      <a class="small" href="<%= h url %>" target="_blank" rel="noopener">Open</a>
+      <a class="small muted" href="<%= h url %>.json">JSON</a>
+    </div>
+    <div class="row">
+      <form method="post" action="/lists/<%= l.id %>/share" class="inline" onsubmit="return confirm('Make a new link? The current one will stop working.')">
+        <input type="hidden" name="regenerate" value="1"><button class="small ghost">New link</button>
+      </form>
+      <form method="post" action="/lists/<%= l.id %>/share" class="inline">
+        <input type="hidden" name="_method" value="delete"><button class="small ghost">Stop sharing</button>
+      </form>
+    </div>
+  <% else %>
+    <p class="muted">Not shared. Turning sharing on makes a private link you can send to people.</p>
+    <form method="post" action="/lists/<%= l.id %>/share"><button>Share this list</button></form>
+  <% end %>
+</div>
+
+<div class="card">
+  <h2>Books <span class="muted">(<%= l.items.size %>)</span></h2>
+  <div class="adder">
+    <input id="list-q" type="search" placeholder="Add a book from your library…" autocomplete="off" data-list="<%= l.id %>">
+    <ul id="list-results" class="results"></ul>
+  </div>
+
+  <% if l.items.empty? %>
+    <p class="empty">Nothing here yet.</p>
+  <% else %>
+    <ol class="list-items">
+      <% l.items.each_with_index do |it, i| b = it.book %>
+        <li id="item-<%= it.id %>">
+          <span class="pos"><%= i + 1 %></span>
+          <a href="/books/<%= b.id %>"><%= cover(b, "M", "thumb") %></a>
+          <div class="info">
+            <a class="title" href="/books/<%= b.id %>"><%= h b.display_title %></a>
+            <div class="muted"><%= h b.author_list.join(", ") %><%= " · #{b.year}" if b.year %></div>
+            <form method="post" action="/lists/<%= l.id %>/items/<%= it.id %>" class="note-form">
+              <input type="hidden" name="_method" value="patch">
+              <input name="note" value="<%= h it.note %>" placeholder="Add a note (shown on the shared page)" onchange="this.form.requestSubmit()">
+            </form>
+          </div>
+          <div class="moves">
+            <% [["top", "⇈", i.zero?], ["up", "↑", i.zero?], ["down", "↓", i == l.items.size - 1]].each do |dir, label, off| %>
+              <form method="post" action="/lists/<%= l.id %>/items/<%= it.id %>" class="inline">
+                <input type="hidden" name="_method" value="patch"><input type="hidden" name="move" value="<%= dir %>">
+                <button class="small ghost" title="Move <%= dir %>" <%= 'disabled' if off %>><%= label %></button>
+              </form>
+            <% end %>
+            <form method="post" action="/lists/<%= l.id %>/items/<%= it.id %>" class="inline">
+              <input type="hidden" name="_method" value="delete"><button class="small ghost" title="Remove from list">×</button>
+            </form>
+          </div>
+        </li>
+      <% end %>
+    </ol>
+  <% end %>
+</div>
+
+<form method="post" action="/lists/<%= l.id %>" class="danger" onsubmit="return confirm('Delete this list? The books stay in your library.')">
+  <input type="hidden" name="_method" value="delete"><button class="ghost">Delete list</button>
+</form>
+
+<script src="/lists.js"></script>

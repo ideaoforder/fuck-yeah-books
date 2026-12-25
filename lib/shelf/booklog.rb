@@ -32,6 +32,31 @@ module Shelf
       }
     end
 
+    # A shared reading list: an ItemList of ListItems (position + note) around
+    # public book data. Your rating is included only if the list says so;
+    # reads, loans, notes and status never are.
+    def list(rl, url: nil)
+      {
+        "$schema" => SCHEMA_ID,
+        "@context" => "https://schema.org",
+        "@type" => "ItemList",
+        "name" => rl.name,
+        "description" => rl.description.to_s.empty? ? nil : rl.description,
+        "url" => url,
+        "booklogVersion" => VERSION,
+        "itemListOrder" => "https://schema.org/ItemListOrderAscending",
+        "numberOfItems" => rl.items.size,
+        "itemListElement" => rl.items.map do |it|
+          b = book(it.book, personal: false)
+          if rl.show_ratings && it.book.rating
+            b["review"] = { "@type" => "Review", "reviewRating" => { "@type" => "Rating", "ratingValue" => it.book.rating,
+                                                                     "bestRating" => 5, "worstRating" => 0 } }
+          end
+          { "@type" => "ListItem", "position" => it.position, "description" => it.note, "item" => b }.compact
+        end
+      }.compact
+    end
+
     # A single review in canonical schema.org shape: Review → itemReviewed → Book.
     def review(b, reader: ENV["SHELF_READER"])
       {

@@ -25,7 +25,7 @@ Shelf::Lookup.http = ->(url) { FAKE_OL[url] }
 
 class ShelfTest < Minitest::Test
   def setup
-    %i[borrows reads books].each { Shelf::DB[_1].delete }
+    %i[reading_list_items reading_lists borrows reads books].each { Shelf::DB[_1].delete }
   end
 
   def fixture(name) = File.read(File.join(FIXTURES, name))

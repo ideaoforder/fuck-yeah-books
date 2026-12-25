@@ -7,6 +7,7 @@ module Shelf
       "status" => "Set status", "owned" => "Mark owned", "unowned" => "Mark not owned",
       "add_tag" => "Add tag", "remove_tag" => "Remove tag",
       "read_on" => "Set date read", "clear_read_dates" => "Clear date read",
+      "add_to_list" => "Add to list",
       "delete" => "Delete"
     }.freeze
 
@@ -23,7 +24,8 @@ module Shelf
     def apply(ids, action, value = nil)
       raise ArgumentError, "Unknown action #{action.inspect}" unless ACTIONS.key?(action)
       value = value.to_s.strip
-      raise ArgumentError, "#{ACTIONS[action]} needs a value" if %w[status add_tag remove_tag read_on].include?(action) && value.empty?
+      raise ArgumentError, "#{ACTIONS[action]} needs a value" if %w[status add_tag remove_tag read_on add_to_list].include?(action) && value.empty?
+      list = action == "add_to_list" ? (ReadingList[value.to_i] or raise ArgumentError, "No such reading list") : nil
       date = action == "read_on" ? parse_date(value) : nil
 
       result = Result.new(0, 0, [])
@@ -38,6 +40,10 @@ module Shelf
           when "remove_tag" then book.tags = (book.tag_list.reject { _1.casecmp?(value) }).join(", ").then { _1.empty? ? nil : _1 }
           end
           next result.changed += 1 if action == "delete"
+          if action == "add_to_list"
+            list.add!(book) ? result.changed += 1 : (result.skipped += 1; result.errors << "#{book.display_title} is already on #{list.name}")
+            next
+          end
           if %w[read_on clear_read_dates].include?(action)
             result.changed += 1 if action == "read_on" ? set_read_date(book, date) : clear_read_dates(book)
             next

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title><%= h @list.name %> · a reading list</title>
+  <%# Link previews in Messages/Slack/etc. %>
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="<%= h @list.name %>">
+  <meta property="og:description" content="<%= h(@list.description.to_s.empty? ? "A reading list of #{@list.items.size} books" : @list.description) %>">
+  <% if (first = @list.items.find { _1.book.cover_src("L") }) %><meta property="og:image" content="<%= h first.book.cover_src("L") %>"><% end %>
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="alternate" type="application/ld+json" href="<%= h request.path %>.json">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="public">
+  <main><%= yield %></main>
+</body>
+</html>
